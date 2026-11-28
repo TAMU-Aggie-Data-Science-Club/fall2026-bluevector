@@ -14,8 +14,11 @@ today's routing.
 
 What is checked
 ---------------
-For every edge in config/edges.csv, using exactly the geometry app/dashboard.py renders
-(searoute for lanes and chokepoints, a straight segment for connectors):
+--straight-connectors reproduces the older drawing, where a port-to-junction link was a
+straight chord; without it the audit measures what the dashboard renders now (every edge
+through searoute, connectors included).
+
+For every edge in config/edges.csv, using exactly the geometry app/dashboard.py renders:
   support_pct    share of sampled points with a reference ship track within SUPPORT_KM
   density        mean reference density along the lane (green channel, 0-255; higher = busier)
   land_run_km    longest continuous stretch over land, in km (the first/last END_KM ignored)
@@ -177,6 +180,8 @@ def densify(coords: list[list[float]], step_km: float) -> list[tuple[float, floa
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="re-download the reference mosaic")
+    parser.add_argument("--straight-connectors", action="store_true",
+                        help="draw connectors as straight chords, as the map used to")
     args = parser.parse_args()
 
     edges = pd.read_csv(CONFIG / "edges.csv")
@@ -191,6 +196,9 @@ def main() -> int:
     rows = []
     for row in edges.itertuples():
         coords = geometry[row.edge_id]
+        if args.straight_connectors and row.edge_type == "connector":
+            coords = [[float(row.from_lon), float(row.from_lat)],
+                      [float(row.to_lon), float(row.to_lat)]]
         pts = densify(coords, SAMPLE_KM)
         n = len(pts)
         supported, devs, greens, flags = [], [], [], []

@@ -130,10 +130,11 @@ def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
     segs_list = []
     for row in edges.itertuples():
         segs = None
-        # Connectors are port-to-junction links, and in this graph they are long
-        # (median 512 nm): a straight segment is the honest picture and saves one
-        # global sea-router call per link.
-        if sr_mod is not None and str(getattr(row, "edge_type", "")) != "connector":
+        # Every edge is routed, connectors included. Drawing a port-to-junction link as a
+        # straight chord put 25 of the 200 connectors off real traffic (worst 17 % of the
+        # line supported, against 99-100 % when routed), and the router costs about a
+        # millisecond per link once its graphs are built.
+        if sr_mod is not None:
             try:
                 feat = sr_mod.searoute(
                     [float(row.from_lon), float(row.from_lat)],
