@@ -8,6 +8,10 @@ useDefault = true
 
 [allowlist]
 description = "Project-friendly allowlist for docs and example placeholders"
+# Match the patterns against the whole line rather than the extracted value: the false
+# positives below are identifier names ("scenario_key == ...") that the generic-api-key
+# rule mistakes for an assignment, and the identifier is not part of the captured value.
+regexTarget = "line"
 paths = [
   '''(?i)README\.md$''',
   '''(?i)DATA\.md$''',
@@ -24,4 +28,9 @@ regexes = [
   '''(?i)placeholder''',
   '''(?i)your[-_]?api[-_]?key''',
   '''\$\{[A-Z_]+\}''',
+  # Comparisons against a scenario name, e.g. scenario_key == "panama_drought_2023":
+  # the identifier trips the generic-api-key rule but holds a scenario id, not a secret.
+  '''_key\s*==\s*"''',
+  # url.searchParams.set('bv_throttles', thr.join(',')) in the globe template.
+  '''thr\.join\(''',
 ]

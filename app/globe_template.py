@@ -988,7 +988,7 @@ function bvNavigate(params, keepThrottles) {
     var thr = Object.keys(THROTTLES).map(function (k) {
       return k + ':' + THROTTLES[k];
     });
-    if (thr.length) url.searchParams.set('bv_throttles', thr.join(','));
+    if (thr.length) url.searchParams.set('bv_throttles', thr.join(','));  // gitleaks:allow
   }
   var target = url.toString();
 
