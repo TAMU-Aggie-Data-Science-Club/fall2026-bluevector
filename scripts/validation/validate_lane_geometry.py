@@ -130,7 +130,8 @@ def route_coords(lat1, lon1, lat2, lon2) -> list[list[float]]:
     """Searoute geometry between two ends, straight line when searoute fails."""
     try:
         import searoute as sr
-        feature = sr.searoute([lon1, lat1], [lon2, lat2], units="naut", restrictions=["northwest"])
+        feature = sr.searoute([lon1, lat1], [lon2, lat2], units="naut",
+                              restrictions=["northwest"], append_orig_dest=True)
         coords = feature["geometry"]["coordinates"]
         if coords and len(coords) >= 2:
             return coords
@@ -146,7 +147,8 @@ def geometry_for(edges: pd.DataFrame, refresh: bool = False) -> dict[str, list[l
     out = {}
     changed = False
     for row in edges.itertuples():
-        key = f"{row.edge_id}|{row.from_lat:.4f},{row.from_lon:.4f}|{row.to_lat:.4f},{row.to_lon:.4f}"
+        # "|lanes" marks geometry built with append_orig_dest, so an older cache rebuilds
+        key = f"{row.edge_id}|{row.from_lat:.4f},{row.from_lon:.4f}|{row.to_lat:.4f},{row.to_lon:.4f}|lanes"
         if key not in cache:
             cache[key] = route_coords(float(row.from_lat), float(row.from_lon),
                                       float(row.to_lat), float(row.to_lon))
