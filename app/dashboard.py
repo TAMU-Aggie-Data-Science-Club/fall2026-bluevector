@@ -40,6 +40,7 @@ from app.globe_template import render_globe_html  # noqa: E402
 
 CONFIG_DIR    = ROOT / "config"
 PROCESSED_DIR = ROOT / "data" / "processed"
+INTERIM_DIR   = ROOT / "data" / "interim"
 
 # ---------------------------------------------------------------------------
 # Page config — no sidebar chrome, full-bleed
@@ -113,6 +114,92 @@ def split_antimeridian(coords: list) -> list:
 
 
 # ---------------------------------------------------------------------------
+# Traffic-density basemap
+# ---------------------------------------------------------------------------
+# Commercial-traffic density, 2008 (NCEAS/NOAA), from the ArcGIS tiled copy of the
+# layer. It is a five-class rainbow on a transparent ocean; the classes are
+# substituted for the dashboard's blue ramp so the density reads as a basemap and
+# the modelled edges stay the brightest thing on the map. The tiles are stitched
+# once into a single image because deck.gl's TileLayer mis-scales its bitmaps past
+# the world view on this build, and the map is read at whole-world scale anyway.
+DENSITY_TILE_URL = (
+    "https://tiles.arcgis.com/tiles/nzS0F0zdNLvs7nc8/arcgis/rest/services/"
+    "shipping_2008_bilinear_interpolation/MapServer/tile/{z}/{y}/{x}"
+)
+DENSITY_ZOOM = 3          # 8x8 tiles: about 20 km per pixel
+DENSITY_RAMP = {
+    (38, 24, 122):  (34, 66, 108, 165),
+    (30, 126, 121): (48, 96, 146, 180),
+    (47, 172, 101): (66, 136, 186, 190),
+    (125, 209, 53): (100, 182, 220, 200),
+    (252, 228, 29): (156, 224, 248, 210),
+}
+DENSITY_CACHE = INTERIM_DIR / f"shipping_density_basemap_z{DENSITY_ZOOM}.png"
+
+
+def _build_density_basemap() -> bytes:
+    """Stitch the density tiles into one recoloured, transparent PNG."""
+    import io
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.request
+
+    import numpy as np
+    from PIL import Image
+
+    n = 2 ** DENSITY_ZOOM
+    size = n * 256
+    mosaic = np.zeros((size, size, 4), dtype=np.uint8)
+
+    def fetch(xy: tuple[int, int]) -> tuple[int, int, "np.ndarray"]:
+        x, y = xy
+        url = DENSITY_TILE_URL.format(z=DENSITY_ZOOM, x=x, y=y)
+        with urllib.request.urlopen(url, timeout=60) as response:
+            return x, y, np.asarray(Image.open(io.BytesIO(response.read())).convert("RGBA"))
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        tiles = pool.map(fetch, [(x, y) for x in range(n) for y in range(n)])
+        for x, y, pixels in tiles:
+            mosaic[y * 256:(y + 1) * 256, x * 256:(x + 1) * 256] = pixels
+
+    out = np.zeros_like(mosaic)
+    for rgb, colour in DENSITY_RAMP.items():
+        mask = ((mosaic[..., 0] == rgb[0]) & (mosaic[..., 1] == rgb[1])
+                & (mosaic[..., 2] == rgb[2]))
+        out[mask] = colour
+
+    # The raster is drawn as hairlines: scaled down to dashboard size they alias
+    # away to nothing. Dilating the alpha by one pixel keeps each track visible
+    # without inventing traffic where the source has none.
+    alpha = out[..., 3].copy()
+    dilated = alpha.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            dilated = np.maximum(dilated, np.roll(np.roll(alpha, dy, 0), dx, 1))
+    out[..., 3] = dilated
+
+    buffer = io.BytesIO()
+    Image.fromarray(out, "RGBA").save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
+@st.cache_data(show_spinner=False)
+def load_density_basemap() -> str:
+    """Data URI of the recoloured density raster, or "" if it cannot be built."""
+    import base64
+
+    try:
+        if DENSITY_CACHE.exists():
+            png = DENSITY_CACHE.read_bytes()
+        else:
+            png = _build_density_basemap()
+            DENSITY_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            DENSITY_CACHE.write_bytes(png)
+    except Exception:  # noqa: BLE001 - a basemap must never stop the map from drawing
+        return ""
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+# ---------------------------------------------------------------------------
 # Data loading
 # ---------------------------------------------------------------------------
 @st.cache_data(show_spinner="Loading maritime network…")
@@ -130,19 +217,24 @@ def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
     segs_list = []
     for row in edges.itertuples():
         segs = None
-        # Every edge is routed, connectors included. Drawing a port-to-junction link as a
-        # straight chord put 25 of the 200 connectors off real traffic (worst 17 % of the
-        # line supported, against 99-100 % when routed), and the router costs about a
-        # millisecond per link once its graphs are built.
+        # Every edge follows searoute's own sea lanes, connectors included: drawing a
+        # port-to-junction link as a straight chord put 25 of the 200 connectors off real
+        # traffic (worst 17 % of the line supported, against 99-100 % when routed), and a
+        # route costs about a millisecond once the router's graphs are built.
+        # append_orig_dest keeps each node's real coordinate as the first and last point, so
+        # the line starts and ends at the port/junction and follows the lanes in between
+        # instead of stopping at the network point searoute snapped it to.
         if sr_mod is not None:
             try:
                 feat = sr_mod.searoute(
                     [float(row.from_lon), float(row.from_lat)],
                     [float(row.to_lon),   float(row.to_lat)],
-                    units="naut", restrictions=["northwest"],
+                    units="naut", restrictions=["northwest"], append_orig_dest=True,
                 )
                 segs = split_antimeridian(feat["geometry"]["coordinates"])
-            except Exception:
+            except Exception as exc:  # last resort only; all 279 edges route today
+                print(f"route_segments: {row.edge_id} not routed ({exc}); drawn straight",
+                      file=sys.stderr)
                 segs = None
         if not segs:
             segs = split_antimeridian(
@@ -766,6 +858,7 @@ def main() -> None:
         legend_html    = legend_html(),
         hormuz_rows_html = hormuz_rows_html,
         gnn_note_html  = gnn_note_html,
+        density_basemap = load_density_basemap() if view_mode == "map" else "",
     )
 
     # height is a placeholder: the page's own script expands the iframe to the

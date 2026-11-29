@@ -368,6 +368,11 @@ html, body {
 var PATHS     = @@PATHS@@;
 var PORTS     = @@PORTS@@;
 var JUNCTIONS = @@JUNCTIONS@@;
+// Commercial-traffic density, 2008 (NCEAS/NOAA) — the reference picture of where
+// ships actually went. A data URI; the flat build draws it under the edges once
+// the image has decoded (bitmaps load asynchronously, so the deck is rebuilt).
+var DENSITY_IMAGE = "@@DENSITY_IMAGE@@";
+var DENSITY_BITMAP = null;
 var KPI       = @@KPI@@;
 var BRENT     = @@BRENT@@;
 var REMOVED   = @@REMOVED@@;
@@ -450,6 +455,23 @@ function bvSetEl(id, html) {
   setTimeout(apply, 1200);
 })();
 
+// ── Traffic-density basemap ──────────────────────────────────────────────────
+// One raster of the whole world, stitched and recoloured on the Python side (the
+// NCEAS 2008 density layer is a five-class rainbow; it is re-mapped to the
+// dashboard's blue ramp so the modelled edges stay the brightest thing on the
+// map). It is drawn as a single quad in Web Mercator, so it stays registered to
+// the coastlines at every zoom — z3 is about 20 km per pixel.
+function bvDensityLayer() {
+  // BitmapLayer takes its bounds flat as [left, bottom, right, top]; the whole
+  // world in Web Mercator is ±180° by ±85.05°.
+  return new deck.BitmapLayer({
+    id: 'density-basemap',
+    image: DENSITY_BITMAP,
+    bounds: [-180, -85.0511, 180, 85.0511],
+    pickable: false
+  });
+}
+
 // ── Layers ───────────────────────────────────────────────────────────────────
 // Layer instances must be created afresh for every Deck. deck.gl layer objects
 // are single-use: `bvBuildDeck()` finalizes the previous Deck, which tears down
@@ -480,6 +502,9 @@ function bvMakeLayers() {
       pickable: false
     }));
   }
+
+  // The density basemap goes in first, so the modelled edges draw over it.
+  if (bvIsMap() && DENSITY_BITMAP) layers.push(bvDensityLayer());
 
   layers.push(new deck.PathLayer({
     id: 'edges',
@@ -585,8 +610,10 @@ function bvBuildDeck() {
     parent: mapEl,
     width: size[0],
     height: size[1],
+    // repeat: true wraps the flat map east-west, so dragging past the
+    // antimeridian keeps going instead of stopping at the edge of the world.
     views: [isMap
-      ? new deck.MapView({ controller: true, repeat: false })
+      ? new deck.MapView({ controller: true, repeat: true })
       : new GlobeViewClass({ controller: true })],
     initialViewState: isMap
       ? bvMapViewState(size)
@@ -637,12 +664,17 @@ function bvPickAt(px, py) {
   if (!deckgl) return null;
   var vp = deckgl.viewManager.getViewports()[0];
   if (!vp) return null;
+  // The flat map repeats east-west, so the cursor can be over a copy one or more
+  // worlds away from a feature's real longitude. Shift every candidate into the
+  // copy under the cursor before projecting it.
+  var clickLon = vp.unproject([px, py])[0];
+  function bvWrap(lon) { return lon + 360 * Math.round((clickLon - lon) / 360); }
   var bestNode = null;
 
   [PORTS, JUNCTIONS].forEach(function (list) {
     list.forEach(function (n) {
       if (!bvFrontFacing(n.lon, n.lat)) return;
-      var p = vp.project([n.lon, n.lat]);
+      var p = vp.project([bvWrap(n.lon), n.lat]);
       var d = Math.hypot(p[0] - px, p[1] - py);
       if (d <= 9 && (!bestNode || d < bestNode.d)) bestNode = {d: d, obj: n};
     });
@@ -663,7 +695,7 @@ function bvPickAt(px, py) {
     var prev = null, prevVisible = false, best = Infinity;
     for (var i = 0; i < pts.length; i++) {
       var visible = bvFrontFacing(pts[i][0], pts[i][1]);
-      var p = visible ? vp.project(pts[i]) : null;
+      var p = visible ? vp.project([bvWrap(pts[i][0]), pts[i][1]]) : null;
       if (prev && prevVisible && visible) {
         var d = bvPointSegmentDistance(px, py, prev[0], prev[1], p[0], p[1]);
         if (d <= threshold && d < best) best = d;
@@ -774,6 +806,16 @@ setTimeout(function () {
 // A basemap is deliberately not used — deck.gl's GlobeView does not take a
 // MapLibre/Mapbox basemap, and the earlier attempt left a 400x300 stranded
 // mapbox-gl canvas behind the globe.
+(function bvLoadDensity() {
+  if (!bvIsMap() || !DENSITY_IMAGE) return;
+  var img = new Image();
+  img.onload = function () {
+    DENSITY_BITMAP = img;
+    bvBuildDeck();
+  };
+  img.src = DENSITY_IMAGE;
+})();
+
 (function bvLoadLand() {
   if (typeof topojson === 'undefined' || !window.fetch) return;
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json')
@@ -1090,6 +1132,7 @@ def render_globe_html(
     legend_html: str,
     hormuz_rows_html: str,
     gnn_note_html: str,
+    density_basemap: str = "",
 ) -> str:
     """Fill the template. Tokens are replaced literally, so JS/CSS need no escaping."""
     import json
@@ -1118,6 +1161,7 @@ def render_globe_html(
         "@@HZ_DISABLED@@": "" if has_hormuz else 'disabled title="Weekly Hormuz transfer predictions are not in data/processed"',
         "@@GNN_DISABLED@@": "" if gnn_available else 'disabled title="No GNN predictions on disk"',
         "@@GNN_NOTE@@": gnn_note_html,
+        "@@DENSITY_IMAGE@@": density_basemap,
         "@@LEGEND@@": legend_html,
         "@@HZ_ROWS@@": hormuz_rows_html,
     }
