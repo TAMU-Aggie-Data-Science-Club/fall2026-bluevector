@@ -208,26 +208,31 @@ leave from another berth. Construction rules:
 
 ### 2.5 Graph validation — Built
 
-33 checks, **32 PASS, 1 WARN**, run by `scripts/graph/graph_validation.py` with NetworkX, searoute
-and `global_land_mask`. Output: `config/validation_results.csv`.
+33 checks, **31 PASS, 2 WARN, 0 FAIL**, run by `scripts/graph/graph_validation.py` with NetworkX,
+searoute and `global_land_mask`. Output: `config/validation_results.csv`.
 
 | Group | Checks | Result |
 |---|---|---|
 | Identity and schema | unique node/edge ids, endpoints exist, no self-loops, no duplicate pairs, positive lengths, coordinates match | 8 PASS |
-| Snapping | endpoints within 100 nm | **WARN** — 8 edges: E004, E007, E014, E017, E024, E028, E029, E030 |
-| Connectivity | junction graph connected; full graph connected (142 nodes, 279 edges) | 2 PASS |
+| Snapping | endpoints within 100 nm | **WARN** — 8 edges: E004, E007, E014, E493, E029, E030, E032, E033 |
+| Connectivity | junction graph connected; full graph connected (150 nodes, 288 edges) | 2 PASS |
 | Passage correctness | chokepoint `searoute_passage` = `traversed_passages`; non-chokepoint edges cross no passage; the `none` labels are exactly Hormuz, Bosporus, Gibraltar | 3 PASS |
-| Alternatives | every group has a second passage: Suez detour 12,468 nm vs 319 direct; Bab-el-Mandeb 12,517 vs 270; Panama 10,599 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Magellan 10,179 vs 574; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
-| Geometry | 79 core edges within 5 % of a fresh searoute; 21 junction pairs within 1.15× of searoute; all junctions in water | 3 PASS |
+| Alternatives | every group has a second passage: Suez detour 12,538 nm vs 319 direct; Bab-el-Mandeb 12,588 vs 270; Panama 10,791 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Cape 12,449 vs 409; Magellan 10,597 vs 348; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
+| Geometry | 88 core edges within 5 % of a fresh searoute; 22 of 25 junction pairs within 1.15× of searoute (**WARN** — three empty-ocean baselines: Indian mid → Magellan 1.27×, Cape Indian → Pacific equatorial 1.33×, Cape Atlantic → Magellan 1.31×); all junctions in water | 2 PASS, 1 WARN |
 | Ports | every port has ≥1 connector; ≤3 connectors; no automatic connector crosses a chokepoint | 3 PASS |
 | Groups | `asia_europe` = Suez, Bab-el-Mandeb, Cape; `indian_pacific` = Malacca, Sunda; `atlantic_pacific` = Panama, Magellan | 3 PASS |
 
 Hormuz, Bosporus and Gibraltar correctly have **no practical alternative**; the check asserts the
 absence rather than pretending a detour exists.
 
-The WARN is a real but bounded defect: eight long edges have route endpoints more than 100 nm from
-their node coordinates. It does not disconnect the graph or change any flow result, and it is
-reported rather than suppressed.
+Both WARNs are real but bounded defects, and both are reported rather than suppressed. Eight long
+edges have route endpoints more than 100 nm from their node coordinates (searoute keeps few network
+points in open ocean); that does not disconnect the graph or change any flow result. The path WARN is
+three sampled pairs whose *direct* searoute runs across water with no observed traffic (the empty
+South Pacific, and the 40–50 S South Atlantic at 31.5 % support) while the graph follows the
+Cape–Brazil–Magellan trunk and the Peru corridor at 65–100 % support per leg; the ratios therefore
+flatter searoute, not the graph. Each pair, its ratio and that reason are printed in the check detail
+and listed in `KNOWN_WIDE_PAIRS`.
 
 ---
 

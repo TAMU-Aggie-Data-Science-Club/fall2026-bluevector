@@ -51,8 +51,8 @@ E048,J_sri_lanka,5.0,80.5,J_sunda_indian,-8.5,105.0,lane,,indian_pacific,,1788.5
 E049,J_sunda_indian,-8.5,105.0,J_java_sea,-4.5,106.5,chokepoint,chokepoint19,indian_pacific,sunda,329.71,sunda,22.7,45.7,0.98,0.0,0.0,93.0,76.0,6824985.0,21790.1,0.8172,0.062,2026-11-06,98.0,1.0538,2.325,observed,,13.0,1.06
 E050,J_java_sea,-4.5,106.5,J_singapore_strait,1.0,104.2,lane,,indian_pacific,,477.58,,45.7,15.3,1.42,0.0,0.0,,,,,,,,,,,modeled,,13.0,1.53
 E478,J_atlantic_brazil,-15.0,-37.0,J_argentina_basin,-33.0,-51.0,lane,,atlantic_pacific,,1264.62,,102.1,29.5,3.76,0.0,0.0,,,,,,,,,,,modeled,,13.0,4.05
-E479,J_argentina_basin,-33.0,-51.0,J_magellan_atlantic,-52.0,-68.6,lane,,atlantic_pacific,,1481.3,chili,29.5,28.8,4.41,0.0,0.0,,,,,,,,,,,modeled,,13.0,4.75
-E052,J_magellan_atlantic,-52.0,-68.6,J_magellan_pacific,-52.7,-75.0,chokepoint,chokepoint21,atlantic_pacific,chili,327.03,chili,28.8,7.7,0.97,0.0,0.0,11.0,6.0,760737.0,29842.5,0.5455,0.0,2026-11-06,6.0,0.5455,2.449,observed,,13.0,1.05
+E479,J_argentina_basin,-33.0,-51.0,J_magellan_atlantic,-51.6,-68.0,lane,,atlantic_pacific,,1460.49,,29.5,48.0,4.35,0.0,0.0,,,,,,,,,,,modeled,,13.0,4.68
+E052,J_magellan_atlantic,-51.6,-68.0,J_magellan_pacific,-52.7,-75.0,chokepoint,chokepoint21,atlantic_pacific,chili,347.84,chili,48.0,7.7,1.04,0.0,0.0,11.0,6.0,760737.0,29842.5,0.5455,0.0,2026-11-06,6.0,0.5455,2.449,observed,,13.0,1.11
 E480,J_magellan_pacific,-52.7,-75.0,J_peru_basin,-15.5,-75.0,lane,,atlantic_pacific,,2383.65,,7.7,27.0,7.09,0.0,0.0,,,,,,,,,,,modeled,,13.0,7.64
 E481,J_peru_basin,-15.5,-75.0,J_panama_pacific,7.5,-79.5,lane,,atlantic_pacific,,1570.61,,27.0,11.3,4.67,0.0,0.0,,,,,,,,,,,modeled,,13.0,5.03
 E482,J_peru_basin,-15.5,-75.0,J_pacific_equatorial,2.5,-104.5,lane,,atlantic_pacific,,2289.98,,27.0,52.0,6.82,0.0,0.0,,,,,,,,,,,modeled,,13.0,7.34
@@ -61,9 +61,9 @@ E253,J_sunda_indian,-8.5,105.0,J_andaman_sea,8.0,95.5,lane,,,,1109.91,,22.7,130.
 E484,J_australia_west,-30.0,112.0,J_mozambique_basin,-28.0,38.5,lane,,,,3852.55,,55.5,143.6,11.47,0.0,0.0,,,,,,,,,,,modeled,,13.0,12.35
 E485,J_mozambique_basin,-28.0,38.5,J_cape_indian,-34.5,22.0,lane,,,,960.92,,143.6,30.0,2.86,0.0,0.0,,,,,,,,,,,modeled,,13.0,3.08
 E255,J_north_sea,54.0,3.0,J_atlantic_central,33.0,-45.0,lane,,,,2516.29,,12.0,96.5,7.49,0.0,0.0,,,,,,,,,,,modeled,,13.0,8.07
-E486,J_cape_atlantic,-35.0,15.5,J_indian_mid,-20.0,59.0,lane,,,,2597.28,south_africa,110.4,39.0,7.73,0.0,0.0,,,,,,,,,,,modeled,,13.0,8.32
 E487,J_argentina_basin,-33.0,-51.0,J_south_atlantic_mid,-30.0,-45.0,lane,,,,409.39,,29.5,24.3,1.22,0.0,0.0,,,,,,,,,,,modeled,,13.0,1.31
-E488,J_south_atlantic_mid,-30.0,-45.0,J_cape_atlantic,-35.0,15.5,lane,,,,3099.77,,24.3,110.4,9.23,0.0,0.0,,,,,,,,,,,modeled,,13.0,9.94
+E497,J_south_atlantic_mid,-30.0,-45.0,J_brazil_basin,-24.0,-34.0,lane,,,,666.92,,24.3,63.0,1.98,0.0,0.0,,,,,,,,,,,modeled,,13.0,2.14
+E498,J_brazil_basin,-24.0,-34.0,J_cape_atlantic,-35.0,15.5,lane,,,,2639.89,,63.0,110.4,7.86,0.0,0.0,,,,,,,,,,,modeled,,13.0,8.46
 E258,J_cape_indian,-34.5,22.0,J_arabian_sea,17.0,63.0,lane,,,,4066.76,,30.0,35.2,12.1,0.0,0.0,,,,,,,,,,,modeled,,13.0,13.03
 E259,J_aegean,38.0,25.0,J_med_central,35.0,15.0,lane,,,,574.6,,5.5,50.3,1.71,0.0,0.0,,,,,,,,,,,modeled,,13.0,1.84
 E260,J_aegean,38.0,25.0,J_med_east,32.0,32.6,lane,,,,547.29,,5.5,19.5,1.63,0.0,0.0,,,,,,,,,,,modeled,,13.0,1.75
@@ -285,3 +285,5 @@ E474,port_port988,24.51168743,56.6127179,J_gulf_of_oman,24.5,58.5,connector,,,,1
 E475,port_port155,4.420690388,7.157020932,J_gulf_of_guinea,2.5,3.0,connector,,,,296.94,,4.1,77.2,0.88,,,,,,,,,,,,,modeled,auto,13.0,0.95
 E476,port_port155,4.420690388,7.157020932,J_angola,-8.5,10.0,connector,,,,901.59,,4.1,122.4,2.68,,,,,,,,,,,,,modeled,auto,13.0,2.89
 E477,port_port2164,29.2430727915583,50.335074434646,J_persian_gulf,27.0,51.5,connector,,,,132.05,,1.6,18.4,0.39,,,,,,,,,,,,,modeled,auto,13.0,0.42
+E499,J_sri_lanka,5.0,80.5,J_indian_mid,-20.0,59.0,lane,,,,2097.23,,53.7,39.0,6.24,0.0,0.0,,,,,,,,,,,modeled,,13.0,6.72
+E500,J_gulf_of_aden,12.3,46.0,J_indian_mid,-20.0,59.0,lane,,,,2520.68,,61.4,39.0,7.5,0.0,0.0,,,,,,,,,,,modeled,,13.0,8.08
