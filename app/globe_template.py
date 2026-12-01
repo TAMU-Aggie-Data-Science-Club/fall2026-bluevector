@@ -244,6 +244,15 @@ html, body {
   background:rgba(2,8,23,.86); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
   border:1px solid rgba(56,189,248,.14); border-radius:13px;
   padding:12px 15px; z-index:999;
+  /* The key is a shrink-to-fit box, so its widest unbroken line set its width: the flow
+     caption alone made it 535 px, which is under the centred player's scrubber. Bounding
+     it wraps that caption instead of growing into the transport bar. */
+  max-width:240px;
+}
+/* Once the window is narrow enough that the centred player reaches the key even bounded,
+   the key sits above the player (67 px tall, 14 px from the bottom) rather than under it. */
+@media (max-width:940px) {
+  #bv-legend { bottom:96px; }
 }
 #bv-legend h3 {
   font-size:9px; font-weight:800; color:#334155;
