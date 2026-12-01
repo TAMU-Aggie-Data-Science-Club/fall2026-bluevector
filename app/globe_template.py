@@ -379,7 +379,16 @@ html, body {
   </div>
   @@GNN_NOTE@@
   <h3>Congestion Scale</h3>
-  @@LEGEND@@
+  <!-- Two readings of the same edges. A lane's utilisation never leaves the first band,
+       so the continuous scale is what shows it moving. -->
+  <div class="bv-toggle" style="margin-bottom:8px">
+    <button id="bv-c-util" class="active" onclick="bvColorMode('util')"
+            title="Utilisation of the edge's capacity, on the legend's bands">Utilisation</button>
+    <button id="bv-c-flow" onclick="bvColorMode('flow')"
+            title="Transits ÷ that edge's own 2019–23 mean — one continuous scale for every edge">Flow vs mean</button>
+  </div>
+  <div id="bv-legend-util">@@LEGEND@@</div>
+  <div id="bv-legend-flow" style="display:none">@@LEGEND_FLOW@@</div>
   <h3>Removed Edges</h3>
   <div id="bv-removed-list"></div>
   <button id="bv-clear-btn" onclick="bvClearRemoved()" style="display:none">↺ Restore All</button>
@@ -415,8 +424,8 @@ html, body {
 
 <!-- Legend -->
 <div id="bv-legend">
-  <h3>Edge Utilisation</h3>
-  @@LEGEND@@
+  <h3 id="bv-legend-title">Edge Utilisation</h3>
+  <div id="bv-legend-float"></div>
 </div>
 
 <!-- Replay transport: 2019→now, one frame per week or per month -->
@@ -448,11 +457,15 @@ var JUNCTIONS = @@JUNCTIONS@@;
 var DENSITY_IMAGE = "@@DENSITY_IMAGE@@";
 var DENSITY_BITMAP = null;
 var KPI       = @@KPI@@;
-// Replay frames: {weekly|monthly: {labels, bands, kpis}}. Bands are one character per
-// drawn row (0–3 = the legend's utilisation bands, X = nothing moved), so a frame
-// costs about 200 bytes instead of 200 numbers.
+// Replay frames: {weekly|monthly: {labels, u, t, kpis}, anchors}. `u` and `t` hold one
+// integer per drawn row per frame — utilisation in hundredths of a percent, weekly
+// transits in tenths — so the popup and the colour scale read the frame the map draws.
 var REPLAY    = @@REPLAY@@;
-var bvRp      = { on: false, mode: 'weekly', i: 0, timer: null };
+// The scenario a preset click asked the player to jump to (blank on a normal load).
+var REPLAY_SEEK = @@REPLAY_SEEK@@;
+// `metric` is what the colours mean — 'util' is the legend's bands, 'flow' is each edge
+// against its own pre-crisis mean — and survives a frame because it is a reading, not a time.
+var bvRp      = { on: false, mode: 'weekly', i: 0, metric: 'util', timer: null };
 var BRENT     = @@BRENT@@;
 var REMOVED   = @@REMOVED@@;
 var MODEL     = "@@MODEL@@";
@@ -493,6 +506,8 @@ var VIEW      = "@@VIEW_MODE@@";
 // Edges sharing the pixel last clicked, primary first (filled by bvPickAt).
 var bvCandidates = [];
 var bvPopupAt = { x: 0, y: 0 };
+// What the popup is showing, so a replay frame can re-render it in place.
+var bvPopupObj = null;
 var HAS_GNN   = @@HAS_GNN@@;
 var HAS_HZ    = @@HAS_HZ@@;
 var HZ_ON     = @@HZ_ON@@;
@@ -990,8 +1005,18 @@ function bvApplyHormuzUI() {
 
 // ── Popup ────────────────────────────────────────────────────────────────────
 function bvClosePopup() {
+  bvPopupObj = null;
   var p = document.getElementById('bv-popup');
   if (p) p.style.display = 'none';
+}
+
+// Re-read the popup for the frame on screen. Skipped mid-drag of the throttle, which the
+// user is aiming at a number the frame cannot change.
+function bvRenderPopup() {
+  if (!bvPopupObj) return;
+  if (document.activeElement && document.activeElement.id === 'bv-thr') return;
+  if (bvPopupObj.edge_id) bvShowEdgePopup(bvPopupObj, bvPopupAt.x, bvPopupAt.y);
+  else bvShowNodePopup(bvPopupObj, bvPopupAt.x, bvPopupAt.y);
 }
 
 function bvShowAlt(i) {
@@ -1002,21 +1027,46 @@ function bvShowAlt(i) {
 }
 
 function bvShowEdgePopup(obj, px, py) {
+  bvPopupObj = obj;
   bvPopupAt = { x: px, y: py };
   var bc = obj.edge_type === 'chokepoint' ? 'pb-choke' :
            obj.edge_type === 'lane' ? 'pb-lane' : 'pb-conn';
-  var uc = obj.util_pct > 95 ? '#ef4444' : obj.util_pct > 70 ? '#f97316' :
-           obj.util_pct > 40 ? '#facc15' : '#38bdf8';
-  var rpFrame = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
-  var rpNote = rpFrame
-    ? '<div class="bv-note">Replay frame ' + rpFrame.label +
-      ' — the numbers below are the live scenario solve.</div>' : '';
+  // Replaying, the popup reads the frame the map is drawing: utilisation and transits are
+  // that week's, not the live scenario's. bvReplayApply re-renders it on every frame, so an
+  // open popup moves with the map instead of freezing on the moment it was opened.
+  var rpFrame  = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
+  var onFrame  = !!(rpFrame && typeof obj.u === 'number' && typeof obj.t === 'number');
+  var utilPct  = onFrame ? obj.u / 100 : obj.util_pct;
+  var transNow = onFrame ? obj.t / 10 : obj.transits;
+  var ratio    = (obj.ref > 0 && typeof transNow === 'number') ? transNow / obj.ref : null;
+  var uc = utilPct > 95 ? '#ef4444' : utilPct > 70 ? '#f97316' :
+           utilPct > 40 ? '#facc15' : '#38bdf8';
+  var utilTxt  = (utilPct >= 1 ? Number(utilPct).toFixed(1)
+                               : Number(utilPct).toFixed(2)) + '%';
+  var transTxt = Number(transNow).toFixed(1);
+  var ratioColor = ratio === null ? '#f1f5f9' :
+                   ratio > 1.05 ? '#facc15' : ratio < 0.85 ? '#38bdf8' : '#f1f5f9';
+  // The rows a frame cannot supply still come from the solve; the divider says so rather
+  // than letting two different weeks' numbers sit in one list unlabelled.
+  var solveHead = onFrame
+    ? '<div style="font-size:8.5px;font-weight:800;letter-spacing:.08em;color:#334155;' +
+      'margin:9px 0 2px">LIVE SCENARIO SOLVE</div>'
+    : '';
+  var rpNote = onFrame
+    ? '<div class="bv-note">Replay ' + rpFrame.label +
+      ' — utilisation, transits and ratio are that frame\'s; rows under the divider are the live solve.</div>'
+    : '';
   var html =
     '<h4>' + obj.edge_id + '</h4>' + rpNote +
     '<span class="pop-badge ' + bc + '">' + String(obj.edge_type || 'edge').toUpperCase() + '</span>' +
     (obj.passage ? ' <span class="pop-badge pb-lane" style="background:rgba(167,139,250,.15);color:#a78bfa;border-color:rgba(167,139,250,.3)">' + obj.passage + '</span>' : '') +
-    '<div class="pop-row"><span class="pop-label">Utilization</span><span class="pop-val" style="color:' + uc + '">' + obj.util_pct + '%</span></div>' +
-    '<div class="pop-row"><span class="pop-label">Transits / wk</span><span class="pop-val">' + obj.transits + '</span></div>' +
+    '<div class="pop-row"><span class="pop-label">Utilization</span><span class="pop-val" style="color:' + uc + '">' + utilTxt + '</span></div>' +
+    '<div class="pop-row"><span class="pop-label">Transits / wk</span><span class="pop-val">' + transTxt + '</span></div>' +
+    (ratio !== null
+      ? '<div class="pop-row"><span class="pop-label">vs own 2019–23 mean</span>' +
+        '<span class="pop-val" style="color:' + ratioColor + '">' + ratio.toFixed(2) + '×</span></div>'
+      : '') +
+    solveHead +
     '<div class="pop-row"><span class="pop-label">Corridor Delay</span><span class="pop-val">+' + obj.delay_days + ' d</span></div>' +
     '<div class="pop-row"><span class="pop-label">Volume</span><span class="pop-val">' + obj.volume_mbd + ' mb/d</span></div>' +
     '<div class="pop-row"><span class="pop-label">Length</span><span class="pop-val">' + (obj.length_nm || 0).toLocaleString() + ' nm</span></div>' +
@@ -1033,6 +1083,7 @@ function bvShowEdgePopup(obj, px, py) {
       ' oninput="bvThrottleInput(this.value)"' +
       ' onchange="bvSetEdgeThrottle(\'' + obj.edge_id + '\', this.value)">' +
       '<div class="bv-thr-hint">' +
+        (onFrame ? 'Drives the live solve, not the frame on screen. ' : '') +
         (MODEL === 'gnn'
           ? 'GNN predictions are fixed per scenario — switch to the flow model to throttle this edge.'
           : 'Share of pre-event throughput the model still carries here. 0% closes the edge and the crude re-routes.') +
@@ -1051,6 +1102,7 @@ function bvShowEdgePopup(obj, px, py) {
 }
 
 function bvShowNodePopup(obj, px, py) {
+  bvPopupObj = obj;
   var html =
     '<h4>' + (obj.name || obj.node_id) + '</h4>' +
     '<span class="pop-badge pb-node">' + String(obj.node_type || 'node').toUpperCase() + '</span>' +
@@ -1199,23 +1251,139 @@ var BV_BANDS = {
 };
 var BV_CLOSED_COLOR = [60, 60, 80, 90];
 
-function bvReplayKey() { return bvRp.on ? bvRp.mode + ':' + bvRp.i : 'live'; }
+// The continuous ramp's stops, mirrored by FLOW_RAMP in app/dashboard.py (which draws the
+// key). Ratio 0 → 2 runs blue → cyan → yellow → orange → red; above 2× it saturates.
+var BV_FLOW_STOPS = [
+  [0.0, [29, 78, 216]], [0.5, [56, 189, 248]], [1.0, [250, 204, 21]],
+  [1.5, [249, 115, 22]], [2.0, [239, 68, 68]]
+];
+
+// The top-bar chips and the player are two views of one clock: a chip seeks the player to
+// its scenario's week, and playing onto that week lights the chip.
+var BV_CHIP_IDS = {
+  red_sea_2024:        'bv-redsea-btn',
+  panama_drought_2023: 'bv-panama-btn',
+  ever_given_2021:     'bv-evergiven-btn'
+};
+// The classes the page's own scenario gave each chip; the replay lends them out while it
+// plays and hands them back on LIVE.
+var BV_CHIP_BASE = {};
+Object.keys(BV_CHIP_IDS).forEach(function (k) {
+  var el = document.getElementById(BV_CHIP_IDS[k]);
+  if (el) BV_CHIP_BASE[k] = el.className;
+});
+
+function bvReplayKey() { return [bvRp.on, bvRp.mode, bvRp.i, bvRp.metric].join(':'); }
 
 function bvFrameFor(mode, i) {
   var f = REPLAY && REPLAY[mode];
   if (!f || !f.labels || !f.labels.length) return null;
   var j = Math.max(0, Math.min(i, f.labels.length - 1));
-  return { label: f.labels[j], bands: f.bands[j] || '', kpi: f.kpis[j] || [] };
+  return { label: f.labels[j], u: f.u[j] || [], t: f.t[j] || [], kpi: f.kpis[j] || [] };
 }
 
-// Colour of one drawn row: the frame's band when replaying, the solve's own colour live.
+// Exactly the cut-offs util_to_color bands on in app/dashboard.py, in percent.
+function bvUtilBand(pct) {
+  return pct > 95 ? '3' : pct > 70 ? '2' : pct > 40 ? '1' : '0';
+}
+
+function bvFlowRamp(ratio, alpha) {
+  var r = Math.max(0, Math.min(ratio, 2.0));
+  for (var i = 1; i < BV_FLOW_STOPS.length; i++) {
+    var lo = BV_FLOW_STOPS[i - 1], hi = BV_FLOW_STOPS[i];
+    if (r <= hi[0] || i === BV_FLOW_STOPS.length - 1) {
+      var f = Math.max(0, Math.min(1, (r - lo[0]) / (hi[0] - lo[0])));
+      return [
+        Math.round(lo[1][0] + (hi[1][0] - lo[1][0]) * f),
+        Math.round(lo[1][1] + (hi[1][1] - lo[1][1]) * f),
+        Math.round(lo[1][2] + (hi[1][2] - lo[1][2]) * f), alpha
+      ];
+    }
+  }
+  return BV_CLOSED_COLOR;
+}
+
+// A lane at half its norm has to read differently from one at three quarters, which the
+// band scale cannot show: this is the reading that makes the small edges legible.
+function bvFlowColor(transits, ref, edgeType) {
+  var alpha = edgeType === 'chokepoint' ? 235 : edgeType === 'lane' ? 200 : 110;
+  // No pre-crisis flow on this edge means nothing to measure it against: it sits at zero
+  // on the ramp rather than reading as closed, which is what the grey is for.
+  if (!(ref > 0)) return bvFlowRamp(0, alpha);
+  if (typeof transits !== 'number') return BV_CLOSED_COLOR;
+  return bvFlowRamp(transits / ref, alpha);
+}
+
+// Colour of one drawn row: the chosen scale, on the frame when replaying, the solve live.
 function bvEdgeColor(d) {
-  if (!bvRp.on) return d.color;
   if (d.is_removed) return BV_CLOSED_COLOR;
-  var band = d.band;
-  if (!band || band === 'X') return BV_CLOSED_COLOR;
+  if (bvRp.metric === 'flow') {
+    // A frame stores transits in tenths against a `ref` in whole transits; the live solve
+    // is already in transits. Mixing the two put every lane above twice its norm.
+    var tr = bvRp.on ? d.t / 10 : d.transits;
+    if (typeof tr !== 'number') return d.color;
+    return bvFlowColor(tr, d.ref, d.edge_type);
+  }
+  if (!bvRp.on) return d.color;
+  if (typeof d.u !== 'number') return BV_CLOSED_COLOR;
   var table = BV_BANDS[d.edge_type] || BV_BANDS.connector;
-  return table[band] || d.color;
+  return table[bvUtilBand(d.u / 100)] || d.color;
+}
+
+function bvAnchorOf(key) {
+  var a = REPLAY && REPLAY.anchors && REPLAY.anchors[key];
+  return (a && typeof a[bvRp.mode] === 'number') ? a[bvRp.mode] : null;
+}
+
+// While replaying the chips follow the frame, not the solve; on LIVE they go back to the
+// classes the page rendered, which is what the sidebar's selectbox says.
+function bvSyncChips() {
+  var lit = null;
+  if (bvRp.on) {
+    Object.keys(BV_CHIP_IDS).forEach(function (k) {
+      if (bvAnchorOf(k) === bvRp.i) lit = k;
+    });
+  }
+  Object.keys(BV_CHIP_IDS).forEach(function (k) {
+    var el = document.getElementById(BV_CHIP_IDS[k]);
+    if (!el) return;
+    el.className = bvRp.on
+      ? 'bv-scn-btn' + (k === lit ? ' active' : '')
+      : (BV_CHIP_BASE[k] || 'bv-scn-btn');
+  });
+}
+
+// The floating key mirrors whichever legend the toggle is showing, so the two can never
+// disagree about what a colour means.
+function bvSyncLegend() {
+  var flow = bvRp.metric === 'flow';
+  var src = document.getElementById(flow ? 'bv-legend-flow' : 'bv-legend-util');
+  var dst = document.getElementById('bv-legend-float');
+  if (src && dst) dst.innerHTML = src.innerHTML;
+  var title = document.getElementById('bv-legend-title');
+  if (title) title.textContent = flow ? 'Flow vs own 2019–23 mean' : 'Edge Utilisation';
+}
+
+function bvColorMode(metric) {
+  if (bvRp.metric === metric) return;
+  bvRp.metric = metric;
+  var util = document.getElementById('bv-c-util'), flow = document.getElementById('bv-c-flow');
+  if (util) util.className = metric === 'util' ? 'active' : '';
+  if (flow) flow.className = metric === 'flow' ? 'active' : '';
+  var lu = document.getElementById('bv-legend-util'), lf = document.getElementById('bv-legend-flow');
+  if (lu) lu.style.display = metric === 'util' ? 'block' : 'none';
+  if (lf) lf.style.display = metric === 'flow' ? 'block' : 'none';
+  bvSyncLegend();
+  if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
+  bvRenderPopup();
+}
+
+// A chip (or the sidebar) picked this scenario: show the week it is calibrated to.
+function bvSeekScenario(key) {
+  var a = REPLAY && REPLAY.anchors && REPLAY.anchors[key];
+  if (!a || typeof a.weekly !== 'number') { bvReplayLive(); return; }
+  var mode = (bvRp.on && typeof a[bvRp.mode] === 'number') ? bvRp.mode : 'weekly';
+  bvReplayMode(mode, a[mode]);
 }
 
 function bvKpiView() {
@@ -1233,11 +1401,12 @@ function bvReplayApply(i) {
   if (!f) return;
   bvRp.on = true;
   bvRp.i = Math.max(0, Math.min(i, REPLAY[bvRp.mode].labels.length - 1));
-  // Bands are indexed by the row's own index (PATHS is re-sorted for the map build,
+  // Frame values are indexed by the row's own index (PATHS is re-sorted for the map build,
   // so array position is not the row's position).
   for (var r = 0; r < PATHS.length; r++) {
     var ri = typeof PATHS[r].ri === 'number' ? PATHS[r].ri : r;
-    PATHS[r].band = f.bands.charAt(ri) || '0';
+    PATHS[r].u = f.u[ri];
+    PATHS[r].t = f.t[ri];
   }
 
   var scrub = document.getElementById('bv-scrub');
@@ -1256,6 +1425,8 @@ function bvReplayApply(i) {
 
   if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
   bvRenderKPIs();
+  bvSyncChips();
+  bvRenderPopup();
 }
 
 function bvReplayPause() {
@@ -1284,7 +1455,7 @@ function bvReplaySeek(v) {
   bvReplayApply(parseInt(v, 10) || 0);
 }
 
-function bvReplayMode(mode) {
+function bvReplayMode(mode, idx) {
   if (!REPLAY || !REPLAY[mode]) return;
   bvReplayPause();
   bvRp.mode = mode;
@@ -1293,13 +1464,13 @@ function bvReplayMode(mode) {
   document.getElementById('bv-seg-monthly').className = mode === 'monthly' ? 'active' : '';
   var scrub = document.getElementById('bv-scrub');
   if (scrub) scrub.max = REPLAY[mode].labels.length - 1;
-  bvReplayApply(0);
+  bvReplayApply(typeof idx === 'number' ? idx : 0);
 }
 
 function bvReplayLive() {
   bvReplayPause();
   bvRp.on = false;
-  for (var r = 0; r < PATHS.length; r++) PATHS[r].band = null;
+  for (var r = 0; r < PATHS.length; r++) { PATHS[r].u = null; PATHS[r].t = null; }
   var live = document.getElementById('bv-live-btn');
   if (live) live.className = 'live';
   var panel = document.getElementById('bv-player');
@@ -1308,10 +1479,18 @@ function bvReplayLive() {
   bvSetEl('bv-replay-note', 'Measured chokepoint throughput · demand held at the Comtrade baseline');
   if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
   bvRenderKPIs();
+  bvSyncChips();
+  bvRenderPopup();
 }
 
 function bvInitReplay() {
-  if (!REPLAY || !REPLAY.weekly || !REPLAY.weekly.labels || !REPLAY.weekly.labels.length) return;
+  if (!REPLAY || !REPLAY.weekly || !REPLAY.weekly.labels || !REPLAY.weekly.labels.length) {
+    // No frames on disk means no pre-crisis means either, so the ratio scale would have
+    // nothing to divide by: leave the band legend as the only reading.
+    var bar = document.getElementById('bv-c-util');
+    if (bar && bar.parentNode) bar.parentNode.style.display = 'none';
+    return;
+  }
   var panel = document.getElementById('bv-player');
   if (panel) panel.style.display = 'block';
   var scrub = document.getElementById('bv-scrub');
@@ -1323,6 +1502,9 @@ bvRenderKPIs();
 bvRenderRemoved();
 bvApplyHormuzUI();
 bvInitReplay();
+bvSyncLegend();
+// A preset click reloaded the page asking for its own week; everything else opens LIVE.
+if (REPLAY_SEEK) bvSeekScenario(REPLAY_SEEK);
 
 document.addEventListener('click', function (e) {
   if (e.target.closest && !e.target.closest('#bv-popup') && !e.target.closest('#map')) {
@@ -1351,10 +1533,12 @@ def render_globe_html(
     has_hormuz: bool,
     gnn_available: bool,
     legend_html: str,
+    legend_flow_html: str,
     hormuz_rows_html: str,
     gnn_note_html: str,
     density_basemap: str = "",
     replay: dict | None = None,
+    replay_seek: str = "",
 ) -> str:
     """Fill the template. Tokens are replaced literally, so JS/CSS need no escaping."""
     import json
@@ -1385,8 +1569,10 @@ def render_globe_html(
         "@@GNN_NOTE@@": gnn_note_html,
         "@@DENSITY_IMAGE@@": density_basemap,
         "@@LEGEND@@": legend_html,
+        "@@LEGEND_FLOW@@": legend_flow_html,
         "@@HZ_ROWS@@": hormuz_rows_html,
         "@@REPLAY@@": json.dumps(replay or {}),
+        "@@REPLAY_SEEK@@": json.dumps(replay_seek or ""),
     }
     html = GLOBE_HTML
     for token, value in tokens.items():

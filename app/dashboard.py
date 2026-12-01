@@ -362,36 +362,56 @@ def load_weekly_replay() -> tuple[pd.DataFrame, pd.DataFrame] | None:
         return None
 
 
-def replay_band(util: float, edge_type: str = "") -> str:
-    """Utilisation → one character, on exactly the cut-offs ``util_to_color`` uses.
+# A preset's date is the week a reader can check it against: picking that scenario at
+# the top of the page moves the replay there. Ever Given and the Red Sea trough are the
+# weeks whose measured Suez throughput *is* the crisis; Panama's is the first week the
+# drought cut the canal to about 0.7 of its pre-crisis norm (the preset's own 24/36).
+SCENARIO_ANCHOR_DATES = {
+    "ever_given_2021":     "2021-03-26",   # Suez at 0.46 of its mean — the blockage week
+    "red_sea_2024":        "2024-01-26",   # 19.2 % Suez share, the trough already quoted
+    "panama_drought_2023": "2023-11-10",   # 0.71 of its mean, against 24/36 = 0.67
+}
 
-    Connectors get a fixed ``c``: ``util_to_color`` never bands them either (their
-    utilisation runs two orders of magnitude below a corridor's, so a threshold on it
-    would grey the whole network). Everything else takes the legend's 0–3.
-    """
-    if edge_type == "connector":
-        return "c"
-    if util > 0.95:
-        return "3"
-    if util > 0.70:
-        return "2"
-    if util > 0.40:
-        return "1"
-    return "0"
+# The window ``build_weekly_replay.py`` measures its throttles against. The continuous
+# scale divides by the same baseline, so 1.0 means "this edge's pre-crisis norm".
+REPLAY_REF_END = "2023-09-30"
+
+
+def replay_reference(loaded) -> dict[str, float]:
+    """Per-edge mean weekly transits over the pre-crisis window."""
+    if not loaded:
+        return {}
+    flows, _ = loaded
+    weekly = flows[(flows["granularity"] == "weekly") & (flows["period"] <= REPLAY_REF_END)]
+    means = weekly.groupby("edge_id")["tanker_transits"].mean()
+    return {str(e): float(v) for e, v in means.items() if float(v) > 0.0}
+
+
+def _frame_at_or_before(labels: list[str], date: str) -> int | None:
+    """Index of the frame ``date`` falls in (weekly labels are week-ending Fridays)."""
+    index = None
+    for i, label in enumerate(labels):
+        if label > date:
+            break
+        index = i
+    return index
 
 
 def build_replay_payload(path_rows: list[dict], loaded) -> dict:
-    """Compact per-frame payload for the globe's transport bar.
+    """Per-frame payload for the globe's player and its colour scale.
 
-    ``bands`` is one character per drawn row per frame (about 200 bytes a frame instead
-    of 200 numbers); ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share,
-    stranded mb/d, barrel-mile change]. Rows, not edges: a lane split at the
-    antimeridian draws twice and both halves must take the edge's band.
+    ``u`` and ``t`` are one integer per drawn row per frame — utilisation in hundredths
+    of a percent, weekly transits in tenths — so the popup and the ramp read the same
+    frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
+    twice and both halves must carry the edge's value, and the map build re-sorts
+    ``PATHS``, so a value's position is the row's ``ri``, not its array index.
+    ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share, stranded mb/d,
+    barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
     """
     if not loaded or not path_rows:
         return {}
     flows, kpi_df = loaded
-    edge_ids = [str(r["edge_id"]) for r in path_rows]
+    order = [str(r["edge_id"]) for r in sorted(path_rows, key=lambda r: r["ri"])]
     payload: dict = {}
     for granularity in ("weekly", "monthly"):
         frame_flows = flows[flows["granularity"] == granularity]
@@ -400,23 +420,42 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
             continue
         util = frame_flows.pivot(
             index="frame_id", columns="edge_id", values="utilization"
-        )
-        bands, kpis, labels = [], [], []
+        ).reindex(columns=order)
+        trans = frame_flows.pivot(
+            index="frame_id", columns="edge_id", values="tanker_transits"
+        ).reindex(columns=order)
+        utils, transits, kpis, labels = [], [], [], []
         for krow in frame_kpis.itertuples():
             if krow.frame_id not in util.index:
                 continue
-            row = util.loc[krow.frame_id]
-            bands.append("".join(
-                replay_band(_num(row.get(r["edge_id"], 0.0)), str(r.get("edge_type", "")))
-                for r in sorted(path_rows, key=lambda r: r["ri"])
-            ))
+            utils.append([
+                int(round(min(max(_num(v), 0.0), 1.0e4) * 10000))
+                for v in util.loc[krow.frame_id].to_numpy()
+            ])
+            transits.append([
+                int(round(min(max(_num(v), 0.0), 1.0e4) * 10))
+                for v in trans.loc[krow.frame_id].to_numpy()
+            ])
             labels.append(str(krow.period))
             kpis.append([
                 int(krow.cp_transits), float(krow.rerouted_mbd), float(krow.extra_days),
                 float(krow.suez_share_pct), float(krow.stranded_mbd),
                 float(krow.barrel_miles_pct),
             ])
-        payload[granularity] = {"labels": labels, "bands": bands, "kpis": kpis}
+        payload[granularity] = {"labels": labels, "kpis": kpis, "u": utils, "t": transits}
+
+    anchors: dict[str, dict[str, int]] = {}
+    for key, date in SCENARIO_ANCHOR_DATES.items():
+        per_granularity: dict[str, int] = {}
+        for granularity in ("weekly", "monthly"):
+            labels = payload.get(granularity, {}).get("labels") or []
+            index = _frame_at_or_before(labels, date) if labels else None
+            if index is not None:
+                per_granularity[granularity] = index
+        if per_granularity:
+            anchors[key] = per_granularity
+    if anchors:
+        payload["anchors"] = anchors
     return payload
 
 
@@ -696,6 +735,11 @@ LEGEND_ITEMS = [
     ("Closed / Removed",             "#3c3c50"),
 ]
 
+# Continuous ramp for the "flow vs mean" scale, at ratio 0 / 0.5 / 1 / 1.5 / 2. Blue is
+# well below the edge's own norm, red is twice it. globe_template.py draws the same stops.
+FLOW_RAMP = [(0.0, "#1d4ed8"), (0.5, "#38bdf8"), (1.0, "#facc15"),
+             (1.5, "#f97316"), (2.0, "#ef4444")]
+
 
 def legend_html() -> str:
     items = list(LEGEND_ITEMS)
@@ -706,6 +750,27 @@ def legend_html() -> str:
         f'<div style="width:28px;height:3px;border-radius:2px;background:{c}"></div>'
         f'<span style="font-size:11px;color:#94a3b8">{label}</span></div>'
         for label, c in items
+    )
+
+
+def flow_legend_html() -> str:
+    """Colour key for the continuous scale: transits ÷ the edge's own pre-crisis mean.
+
+    A lane's utilisation peaks at 0.012, so it never leaves the band legend's first
+    colour; this scale is the one reading on which a lane visibly moves.
+    """
+    stops = ", ".join(f"{c} {ratio / 2.0 * 100:.0f}%" for ratio, c in FLOW_RAMP)
+    ticks = "".join(
+        f'<span>{ratio:g}×{"+" if ratio == 2.0 else ""}</span>' for ratio, _ in FLOW_RAMP
+    )
+    return (
+        f'<div style="height:8px;border-radius:4px;'
+        f'background:linear-gradient(90deg,{stops})"></div>'
+        f'<div style="display:flex;justify-content:space-between;font-size:8.5px;'
+        f'color:#64748b;font-variant-numeric:tabular-nums;margin-top:3px">{ticks}</div>'
+        f'<div style="font-size:8.5px;color:#475569;line-height:1.45;margin-top:5px">'
+        f'Transits ÷ that edge\'s own 2019–23 weekly mean. One scale for every edge, '
+        f'so a lane moving a few tankers a week is visible.</div>'
     )
 
 
@@ -736,6 +801,12 @@ def reset_edge_overrides() -> None:
     st.session_state.edge_throttles = {}
 
 
+def scenario_changed() -> None:
+    """A new scenario drops its overrides and parks the replay on that scenario's week."""
+    reset_edge_overrides()
+    st.session_state.replay_seek = SCENARIO_LABEL_MAP.get(st.session_state.scenario, "baseline")
+
+
 def render_sidebar(params: dict) -> dict:
     presets = preset_throttles(params)
     with st.sidebar:
@@ -747,7 +818,7 @@ def render_sidebar(params: dict) -> dict:
         # its own remembered value and discard that write.
         scenario = st.selectbox(
             "Scenario", list(presets.keys()), key="scenario",
-            on_change=reset_edge_overrides,
+            on_change=scenario_changed,
         )
 
         # Both widgets carry their session-state key: the globe's own toggles write
@@ -846,6 +917,8 @@ def main() -> None:
         switch_scenario = action == "set_scenario" and value in KEY_TO_LABEL
         if switch_scenario:
             st.session_state.scenario = KEY_TO_LABEL[value]
+            # The reload should land on the week that scenario is calibrated to.
+            st.session_state.replay_seek = value
         st.session_state.edge_throttles = {}
         if not switch_scenario:
             for part in qp.get("bv_throttles", "").split(","):
@@ -878,6 +951,9 @@ def main() -> None:
     nodes, edges = load_network()
 
     throttles = render_sidebar(params)
+    # A preset picked since the last run parks the player on its own week; the flag is
+    # consumed here so an unrelated rerun does not pull the scrubber back.
+    replay_seek = st.session_state.pop("replay_seek", "")
     # Per-edge overrides from the globe win over the scenario preset: the solver
     # checks the edge_id key before chokepoint_portid and searoute_passage.
     throttles.update(st.session_state.edge_throttles)
@@ -1001,6 +1077,13 @@ def main() -> None:
     )
     kpis = compute_kpis(scen_df, summary)
 
+    # The continuous scale's denominator: each edge's own pre-crisis weekly mean. It rides
+    # on the rows rather than in the frames, because the live solve divides by it too.
+    replay_loaded = load_weekly_replay()
+    replay_ref = replay_reference(replay_loaded)
+    for row in path_rows:
+        row["ref"] = round(replay_ref.get(str(row["edge_id"]), 0.0), 2)
+
     # The 2D comparison build: same page, same data, Web Mercator instead of the
     # globe. Opt in with BV_MAP=2d so the default stays the globe.
     view_mode = "map" if os.environ.get("BV_MAP", "").strip().lower() in {"2d", "map"} else "globe"
@@ -1020,10 +1103,12 @@ def main() -> None:
         has_hormuz     = has_hormuz,
         gnn_available  = gnn_available,
         legend_html    = legend_html(),
+        legend_flow_html = flow_legend_html(),
         hormuz_rows_html = hormuz_rows_html,
         gnn_note_html  = gnn_note_html,
         density_basemap = load_density_basemap() if view_mode == "map" else "",
-        replay         = build_replay_payload(path_rows, load_weekly_replay()),
+        replay         = build_replay_payload(path_rows, replay_loaded),
+        replay_seek    = replay_seek,
     )
 
     # height is a placeholder: the page's own script expands the iframe to the
