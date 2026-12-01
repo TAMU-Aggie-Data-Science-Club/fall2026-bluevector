@@ -45,7 +45,7 @@ searoute ──┘                                                       ├→ 
 | 7 | Price | edge outputs + Brent | `price_backtest_report.csv` | NumPy Ridge | 2.6% RMSE gain vs random walk; statistically uncertain |
 | 8 | Dashboard | graph + scenario outputs | Streamlit app (**built, partial**) | Streamlit, PyDeck, Kepler.gl | manual review |
 
-**Scale.** 155 nodes (100 ports, 55 junctions), 210 edges (10 chokepoints, 83 lanes, 117 connectors),
+**Scale.** 155 nodes (100 ports, 55 junctions), 212 edges (10 chokepoints, 85 lanes, 117 connectors),
 5,380 port pairs, 144,826,807 barrels of crude per week in the baseline.
 
 ---
@@ -215,10 +215,10 @@ searoute and `global_land_mask`. Output: `config/validation_results.csv`.
 |---|---|---|
 | Identity and schema | unique node/edge ids, endpoints exist, no self-loops, no duplicate pairs, positive lengths, coordinates match | 8 PASS |
 | Snapping | endpoints within 100 nm | **WARN** — 8 edges: E004, E007, E014, E493, E030, E033, E034, E035 |
-| Connectivity | junction graph connected; full graph connected (155 nodes, 210 edges) | 2 PASS |
+| Connectivity | junction graph connected; full graph connected (155 nodes, 212 edges) | 2 PASS |
 | Passage correctness | chokepoint `searoute_passage` = `traversed_passages`; non-chokepoint edges cross no passage; the `none` labels are exactly Hormuz, Bosporus, Gibraltar | 3 PASS |
 | Alternatives | every group has a second passage: Suez detour 12,538 nm vs 319 direct; Bab-el-Mandeb 12,588 vs 270; Panama 10,791 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Cape 12,449 vs 409; Magellan 10,597 vs 348; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
-| Geometry | 93 core edges within 5 % of a fresh searoute; 27 randomly drawn junction pairs, all within 1.15× except the fourteen documented wide-pair baselines (**WARN**); all junctions in water | 2 PASS, 1 WARN |
+| Geometry | 95 core edges within 5 % of a fresh searoute; 27 randomly drawn junction pairs, all within 1.15× except the fourteen documented wide-pair baselines (**WARN**); all junctions in water | 2 PASS, 1 WARN |
 | Ports | every port has ≥1 connector; ≤3 connectors; no automatic connector crosses a chokepoint | 3 PASS |
 | Groups | `asia_europe` = Suez, Bab-el-Mandeb, Cape; `indian_pacific` = Malacca, Sunda; `atlantic_pacific` = Panama, Magellan | 3 PASS |
 
@@ -313,9 +313,29 @@ runs at 80–100 % bright (E040 50, E041 39, E042 114, E273 181, E534 138 densit
 junctions close together in one basin, not lanes off the water; thinning it further means chaining the
 corridor instead of wiring every pair, which is a topology decision rather than a measurement one.
 
-The cost of the cleanup is honest and visible: baseline barrel-miles rise 2.9 % (8.61 → 8.86 × 10¹¹)
-and average voyage 18.2 → 18.7 days, because six lanes and 82 connectors that shortened paths were
+Two Pacific lanes close the last gaps the survey showed: Panama Pacific → New Zealand (E535, 6,708 nm)
+and Gulf of Alaska → East of Japan (E536, 3,589 nm). E536 is a real corridor — density 130 with every
+point within 150 km of a bright track, the north Pacific great-circle route. E535 is connectivity, not
+traffic: density 12 with 36 % of it near a bright track, the dimmest lane in the network, because crude
+does not cross the South Pacific and no barrel uses it in any scenario. It is drawn because the graph
+claims to cover the ocean, and the audit now says out loud how weak it is.
+
+The cost of the cleanup is honest and visible: baseline barrel-miles rise 2.3 % (8.61 → 8.81 × 10¹¹)
+and average voyage 18.2 → 18.6 days, because six lanes and 82 connectors that shortened paths were
 also off the water the survey lights. No scenario strands any barrel.
+
+Adding the three lanes (E534, E535, E536) to an otherwise unchanged 210-edge graph was re-measured by
+deleting them, rerunning all three models on that graph and putting them back, so every pair below is
+same code, same seeds, same data. The flow model barely moves: barrel-miles −0.19 % (8.822 → 8.806 ×
+10¹¹), voyage 18.66 → 18.63 days, Suez share 44.36 → 44.44 %, Red Sea reroute 2.20 → 2.22 %, and no
+scenario strands a barrel. The GNN moves inside seed noise — held-out MAE between −1.2 % and +3.0 %
+across the four events and both modes, direction accuracy within one point, persistence and seasonal
+baselines bit-identical because they never see the graph; the simulated set it trains on also grows
+from 393 to 401 scenarios because the grid adds one per new corridor. The price model's point accuracy
+improves where it touches the network and is unchanged where it does not: the GNN-summary variant's
+backtest MAE 2.094 → 1.957 (−6.5 %) and RMSE −2.9 %, skill vs random walk −6.4 % → −3.3 %, while
+random walk, AR(1) and the network-free Ridge are identical to four decimals; scenario sensitivities
+move by at most $0.035 on a $122–126 estimate.
 
 What stays absent after the additions is faint rather than structural: the remaining uncovered lit
 cells in these waters are broad smears (west Pacific 25 N 140 E at 50–58 density, the Banda Sea at
@@ -549,7 +569,7 @@ drops 19.5 → 15.3 transits (−21 %). At baseline that edge is already at 325 
 capacity, because the OD routes ~19.5M bbl/wk of crude through a corridor that carries 0.94M — the
 queue figure there is an artefact of over-routing, not congestion (see FLOW_MODEL §8).
 
-Every scenario has all 210 edges, so `scenario_edge_flows.parquet` has 840 rows.
+Every scenario has all 212 edges, so `scenario_edge_flows.parquet` has 848 rows.
 
 ### 4.7 Criticality
 
@@ -758,7 +778,7 @@ representation → demand → physics → evidence → learning → money → pr
 | Panel | Answers | Show | Numbers to quote | Artifact |
 |---|---|---|---|---|
 | A1 Sources | Where does every number come from? | 6 source cards, one field list each | 39.1 % of tons, 58.7 % of tanker tons covered | `DATA.md`, `ports_selected_coverage.csv` |
-| A2 Graph | What is the network? | 155 nodes / 210 edges diagram, port + edge attribute cards | 10 chokepoints, 83 lanes, 117 connectors | `config/nodes.csv`, `config/edges.csv` |
+| A2 Graph | What is the network? | 155 nodes / 212 edges diagram, port + edge attribute cards | 10 chokepoints, 85 lanes, 117 connectors | `config/nodes.csv`, `config/edges.csv` |
 | A3 Attribute equations | How is each attribute computed? | equation per field, with its source column | `capacity_proxy` = P95; `min_transit_days` = length/(14×24) | `edges.csv` |
 | A4 Graph checks | Can the graph be trusted? | 33 checks, 32 pass, 1 warn | 8 long-snap edges | `config/validation_results.csv` |
 | A5 OD matrix | Who sends crude to whom? | port total → share → seed → IPF | 5,380 pairs, 7.552 G bbl/yr, gap < 1e-6 | `data/interim/od_matrix.csv` |
@@ -789,7 +809,7 @@ representation → demand → physics → evidence → learning → money → pr
 
 | Item | Content |
 |---|---|
-| Map | 210 edges, port and junction points, edge colour by congestion |
+| Map | 212 edges, port and junction points, edge colour by congestion |
 | Control | select any port or edge, close or throttle, instant re-solve (target < 2 s) |
 | Time | week slider 2019 → 2026 |
 | Provenance | observed / modeled / gnn toggle with badges |
@@ -816,9 +836,9 @@ representation → demand → physics → evidence → learning → money → pr
 | Path | Contents |
 |---|---|
 | `config/nodes.csv` | 155 nodes, 28 columns |
-| `config/edges.csv` | 210 edges, 32 columns |
-| `config/edges_core.csv` | 93 lanes + chokepoints (no connectors), 29 columns |
-| `config/lane_geometry.json` | the drawn path of all 83 lanes, snapped onto the raster band |
+| `config/edges.csv` | 212 edges, 32 columns |
+| `config/edges_core.csv` | 95 lanes + chokepoints (no connectors), 29 columns |
+| `config/lane_geometry.json` | the drawn path of all 85 lanes, snapped onto the raster band |
 | `config/flow_params.json` | calibrated parameters and fit diagnostics |
 | `config/validation_results.csv` | 33 graph checks |
 | `data/interim/od_matrix.csv` | 5,380 pairs, barrels per year |

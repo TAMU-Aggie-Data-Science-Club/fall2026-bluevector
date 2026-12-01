@@ -24,11 +24,11 @@ sunda: alternative exists,PASS,detour 3774 nm vs 330 nm direct
 group asia_europe: >= 2 passages,PASS,"passages: ['babalmandab', 'south_africa', 'suez']"
 group atlantic_pacific: >= 2 passages,PASS,"passages: ['chili', 'panama']"
 group indian_pacific: >= 2 passages,PASS,"passages: ['malacca', 'sunda']"
-edge length within 5% of searoute (93 edges),PASS,"(edge, ours, searoute): []"
+edge length within 5% of searoute (95 edges),PASS,"(edge, ours, searoute): []"
 junction-to-junction paths within 1.15x of searoute (27 pairs),WARN,"outliers: []; empty-ocean baselines: J_new_zealand->J_singapore_strait 1.16x (direct is 4,843 nm at mean density 42.3 (70% within 150 km of a bright track); the graph runs the Australian east coast and Sunda at 92 density (89% bright), 766 nm further, because that is the corridor the survey lights), J_magellan_pacific->J_cape_atlantic 1.47x (direct is a 4,305 nm chord across the empty South Atlantic and South Pacific at mean density 2.4 (8.6% within 150 km of a bright track); the graph goes via Magellan, the Argentine basin, Brazil and the Cape), J_cape_atlantic->J_gulf_of_mexico 1.17x (direct is a 6,960 nm open-Atlantic chord (mean density 59.6, 58% within 150 km of a bright track) that skips the Brazil corridor; the graph follows the northeast coast at 41-73 density)"
 all junctions are in water,PASS,[]
-full graph: edge_id unique,PASS,210 edges
+full graph: edge_id unique,PASS,212 edges
 full graph: every port has >= 1 connector,PASS,100 ports; missing: []
 full graph: at most 3 connectors per port,PASS,"max 2 per port, avg 1.2"
 full graph: no automatic connector crosses a chokepoint,PASS,[]
-full graph: whole network is connected,PASS,"155 nodes, 210 edges"
+full graph: whole network is connected,PASS,"155 nodes, 212 edges"
