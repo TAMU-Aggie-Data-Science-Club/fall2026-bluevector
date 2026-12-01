@@ -271,6 +271,63 @@ html, body {
 .bv-hint b { color:#38bdf8; font-weight:700; }
 .bv-hint b.nd { color:#2dd4bf; }
 
+/* ── Replay transport ─────────────────────────────────────────────────────── */
+#bv-player {
+  bottom: 14px; left: 50%; transform: translateX(-50%);
+  display: none; padding: 9px 13px; border-radius: 13px;
+  min-width: 400px; max-width: calc(100vw - 28px);
+}
+#bv-player-row { display: flex; align-items: center; gap: 9px; }
+#bv-play-btn {
+  width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; padding: 0;
+  border: 1px solid rgba(56,189,248,.35); background: rgba(56,189,248,.1);
+  color: #38bdf8; font-size: 10px; line-height: 1; cursor: pointer; font-family: inherit;
+}
+#bv-play-btn:hover { background: rgba(56,189,248,.24); }
+.bv-seg {
+  display: flex; border: 1px solid rgba(56,189,248,.18);
+  border-radius: 8px; overflow: hidden; flex-shrink: 0;
+}
+.bv-seg button {
+  padding: 5px 9px; font-size: 9px; font-weight: 800; letter-spacing: .05em;
+  background: transparent; border: none; color: #334155;
+  cursor: pointer; font-family: inherit; transition: all .15s;
+}
+.bv-seg button.active { background: rgba(56,189,248,.18); color: #38bdf8; }
+#bv-scrub {
+  -webkit-appearance: none; appearance: none; flex: 1; min-width: 90px;
+  height: 3px; border-radius: 2px; background: rgba(56,189,248,.25);
+  outline: none; cursor: pointer;
+}
+#bv-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px;
+  border-radius: 50%; background: #38bdf8; border: none;
+  box-shadow: 0 0 0 3px rgba(56,189,248,.18); cursor: pointer;
+}
+#bv-scrub::-moz-range-thumb {
+  width: 12px; height: 12px; border-radius: 50%; background: #38bdf8;
+  border: none; cursor: pointer;
+}
+#bv-replay-date {
+  font-size: 10px; font-weight: 800; color: #f1f5f9;
+  font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; flex-shrink: 0;
+}
+#bv-live-btn {
+  padding: 4px 9px; border-radius: 20px; flex-shrink: 0;
+  border: 1px solid rgba(100,116,139,.35); background: rgba(100,116,139,.12);
+  color: #64748b; font-size: 9px; font-weight: 800; letter-spacing: .05em;
+  cursor: pointer; font-family: inherit;
+}
+#bv-live-btn.live {
+  border-color: rgba(45,212,191,.45); background: rgba(45,212,191,.14); color: #2dd4bf;
+}
+#bv-replay-note {
+  font-size: 8.5px; color: #334155; margin-top: 6px;
+  line-height: 1.5; text-align: center; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+#bv-player.replaying #bv-replay-note { color: #f59e0b; }
+
 /* ── Narrow viewports (laptops in a split window, phones) ─────────────────── */
 /* Four scenario pills plus the brand need more room than the original two, so
    the brand gives way first and the pills tighten — clipping the Hormuz or a
@@ -288,6 +345,7 @@ html, body {
   #bv-right { width: 186px; top: 60px; padding: 12px 12px; }
   .kpi-value { font-size: 17px; }
   #bv-legend { display: none; }
+  #bv-player { min-width: 0; width: calc(100vw - 28px); }
 }
 @media (max-width: 700px) {
   #bv-topbar { padding: 6px 8px; gap: 5px; }
@@ -361,6 +419,22 @@ html, body {
   @@LEGEND@@
 </div>
 
+<!-- Replay transport: 2019→now, one frame per week or per month -->
+<div class="bv-panel" id="bv-player">
+  <div id="bv-player-row">
+    <button id="bv-play-btn" onclick="bvReplayToggle()" title="Play / pause the replay">▶</button>
+    <div class="bv-seg">
+      <button id="bv-seg-weekly" class="active" onclick="bvReplayMode('weekly')">Week</button>
+      <button id="bv-seg-monthly" onclick="bvReplayMode('monthly')">Month</button>
+    </div>
+    <input id="bv-scrub" type="range" min="0" max="0" value="0" step="1"
+           oninput="bvReplaySeek(this.value)" aria-label="Replay position">
+    <div id="bv-replay-date">live</div>
+    <button id="bv-live-btn" class="live" onclick="bvReplayLive()">LIVE</button>
+  </div>
+  <div id="bv-replay-note">Measured chokepoint throughput · demand held at the Comtrade baseline</div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/deck.gl@9.3.12/dist.min.js"></script>
 <script>
@@ -374,6 +448,11 @@ var JUNCTIONS = @@JUNCTIONS@@;
 var DENSITY_IMAGE = "@@DENSITY_IMAGE@@";
 var DENSITY_BITMAP = null;
 var KPI       = @@KPI@@;
+// Replay frames: {weekly|monthly: {labels, bands, kpis}}. Bands are one character per
+// drawn row (0–3 = the legend's utilisation bands, X = nothing moved), so a frame
+// costs about 200 bytes instead of 200 numbers.
+var REPLAY    = @@REPLAY@@;
+var bvRp      = { on: false, mode: 'weekly', i: 0, timer: null };
 var BRENT     = @@BRENT@@;
 var REMOVED   = @@REMOVED@@;
 var MODEL     = "@@MODEL@@";
@@ -510,8 +589,11 @@ function bvMakeLayers() {
     id: 'edges',
     data: PATHS,
     getPath: function (d) { return d.path; },
-    getColor: function (d) { return d.color; },
+    getColor: function (d) { return bvEdgeColor(d); },
     getWidth: function (d) { return d.width; },
+    // A replay frame changes only the colour band, never the geometry, so the
+    // trigger rebuilds that one attribute instead of the whole layer.
+    updateTriggers: { getColor: bvReplayKey() },
     widthUnits: 'pixels',
     widthMinPixels: 1,
     widthMaxPixels: 14,
@@ -832,29 +914,31 @@ setTimeout(function () {
 // ── KPI rendering ────────────────────────────────────────────────────────────
 function bvRenderKPIs() {
   var warn = function (v) { return v > 3 ? 'kpi-crit' : v > 1 ? 'kpi-warn' : ''; };
+  // A replay frame carries its own five numbers; live mode reads the scenario solve.
+  var K = bvKpiView();
   bvSetEl('bv-kpis',
     '<div class="kpi"><div class="kpi-label">Chokepoint Crossings</div>' +
-    '<div class="kpi-value">' + KPI.cp_transits.toLocaleString() + '</div>' +
+    '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
     '<div class="kpi-sub">tanker transits / week</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Rerouted Flow</div>' +
-    '<div class="kpi-value">' + KPI.rerouted_mbd + '</div>' +
+    '<div class="kpi-value">' + K.rerouted_mbd + '</div>' +
     '<div class="kpi-sub">mb/d added corridor traffic</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Extra Delay</div>' +
-    '<div class="kpi-value ' + warn(KPI.extra_days) + '">' +
-    (KPI.extra_days >= 0 ? '+' : '') +
-    '<span style="font-size:14px">' + KPI.extra_days + '</span> d</div>' +
+    '<div class="kpi-value ' + warn(K.extra_days) + '">' +
+    (K.extra_days >= 0 ? '+' : '') +
+    '<span style="font-size:14px">' + K.extra_days + '</span> d</div>' +
     '<div class="kpi-sub">Cape detour + BPR queue</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Suez / (Suez+Cape) Share</div>' +
-    '<div class="kpi-value">' + KPI.suez_share_pct +
+    '<div class="kpi-value">' + K.suez_share_pct +
     '<span style="font-size:12px">%</span></div>' +
     '<div class="kpi-sub">Europe–Asia routing split</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Stranded Volume</div>' +
-    '<div class="kpi-value ' + (KPI.stranded_mbd > 0.5 ? 'kpi-crit' : '') + '">' +
-    KPI.stranded_mbd + '</div>' +
+    '<div class="kpi-value ' + (K.stranded_mbd > 0.5 ? 'kpi-crit' : '') + '">' +
+    K.stranded_mbd + '</div>' +
     '<div class="kpi-sub">mb/d unserved demand</div></div>');
 
   if (BRENT && BRENT.pred_brent_mean != null) {
@@ -923,8 +1007,12 @@ function bvShowEdgePopup(obj, px, py) {
            obj.edge_type === 'lane' ? 'pb-lane' : 'pb-conn';
   var uc = obj.util_pct > 95 ? '#ef4444' : obj.util_pct > 70 ? '#f97316' :
            obj.util_pct > 40 ? '#facc15' : '#38bdf8';
+  var rpFrame = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
+  var rpNote = rpFrame
+    ? '<div class="bv-note">Replay frame ' + rpFrame.label +
+      ' — the numbers below are the live scenario solve.</div>' : '';
   var html =
-    '<h4>' + obj.edge_id + '</h4>' +
+    '<h4>' + obj.edge_id + '</h4>' + rpNote +
     '<span class="pop-badge ' + bc + '">' + String(obj.edge_type || 'edge').toUpperCase() + '</span>' +
     (obj.passage ? ' <span class="pop-badge pb-lane" style="background:rgba(167,139,250,.15);color:#a78bfa;border-color:rgba(167,139,250,.3)">' + obj.passage + '</span>' : '') +
     '<div class="pop-row"><span class="pop-label">Utilization</span><span class="pop-val" style="color:' + uc + '">' + obj.util_pct + '%</span></div>' +
@@ -1100,10 +1188,141 @@ function bvToggleScenario(key) {
   bvNavigate({ bv_action: 'set_scenario', bv_value: next }, false);
 }
 
+// ── Replay ───────────────────────────────────────────────────────────────────
+// The measured weekly/monthly throughput frames are precomputed on the Python side
+// and embedded, so scrubbing and playback never touch Streamlit: a frame is a colour
+// attribute update plus the five KPI numbers.
+var BV_BANDS = {
+  chokepoint: { '0': [56,189,248,230], '1': [250,204,21,220], '2': [249,115,22,240], '3': [239,68,68,255] },
+  lane:       { '0': [56,189,248,170], '1': [250,204,21,185], '2': [249,115,22,200], '3': [239,68,68,210] },
+  connector:  { '0': [100,180,255,100], '1': [100,180,255,100], '2': [100,180,255,100], '3': [100,180,255,100] }
+};
+var BV_CLOSED_COLOR = [60, 60, 80, 90];
+
+function bvReplayKey() { return bvRp.on ? bvRp.mode + ':' + bvRp.i : 'live'; }
+
+function bvFrameFor(mode, i) {
+  var f = REPLAY && REPLAY[mode];
+  if (!f || !f.labels || !f.labels.length) return null;
+  var j = Math.max(0, Math.min(i, f.labels.length - 1));
+  return { label: f.labels[j], bands: f.bands[j] || '', kpi: f.kpis[j] || [] };
+}
+
+// Colour of one drawn row: the frame's band when replaying, the solve's own colour live.
+function bvEdgeColor(d) {
+  if (!bvRp.on) return d.color;
+  if (d.is_removed) return BV_CLOSED_COLOR;
+  var band = d.band;
+  if (!band || band === 'X') return BV_CLOSED_COLOR;
+  var table = BV_BANDS[d.edge_type] || BV_BANDS.connector;
+  return table[band] || d.color;
+}
+
+function bvKpiView() {
+  if (!bvRp.on) return KPI;
+  var f = bvFrameFor(bvRp.mode, bvRp.i);
+  if (!f || !f.kpi.length) return KPI;
+  return {
+    cp_transits: f.kpi[0], rerouted_mbd: f.kpi[1], extra_days: f.kpi[2],
+    suez_share_pct: f.kpi[3], stranded_mbd: f.kpi[4]
+  };
+}
+
+function bvReplayApply(i) {
+  var f = bvFrameFor(bvRp.mode, i);
+  if (!f) return;
+  bvRp.on = true;
+  bvRp.i = Math.max(0, Math.min(i, REPLAY[bvRp.mode].labels.length - 1));
+  // Bands are indexed by the row's own index (PATHS is re-sorted for the map build,
+  // so array position is not the row's position).
+  for (var r = 0; r < PATHS.length; r++) {
+    var ri = typeof PATHS[r].ri === 'number' ? PATHS[r].ri : r;
+    PATHS[r].band = f.bands.charAt(ri) || '0';
+  }
+
+  var scrub = document.getElementById('bv-scrub');
+  if (scrub && String(scrub.value) !== String(bvRp.i)) scrub.value = bvRp.i;
+  bvSetEl('bv-replay-date', f.label);
+  var note = document.getElementById('bv-replay-note');
+  if (note && f.kpi.length > 5) {
+    var bm = f.kpi[5];
+    note.textContent = 'Measured ' + (bvRp.mode === 'weekly' ? 'weekly' : 'monthly') +
+      ' throughput · demand at baseline · ' + bm.toFixed(2) + '% barrel-miles';
+  }
+  var panel = document.getElementById('bv-player');
+  if (panel) panel.classList.add('replaying');
+  var live = document.getElementById('bv-live-btn');
+  if (live) live.className = '';
+
+  if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
+  bvRenderKPIs();
+}
+
+function bvReplayPause() {
+  if (bvRp.timer) { clearInterval(bvRp.timer); bvRp.timer = null; }
+  var b = document.getElementById('bv-play-btn');
+  if (b) b.textContent = '▶';
+}
+
+function bvReplayToggle() {
+  if (!REPLAY || !REPLAY[bvRp.mode]) return;
+  if (bvRp.timer) { bvReplayPause(); return; }
+  var n = REPLAY[bvRp.mode].labels.length;
+  // Pressing play at the end of the series starts it over rather than doing nothing.
+  if (bvRp.on && bvRp.i >= n - 1) bvReplayApply(0);
+  else bvReplayApply(bvRp.on ? bvRp.i : 0);
+  var b = document.getElementById('bv-play-btn');
+  if (b) b.textContent = '❚❚';
+  bvRp.timer = setInterval(function () {
+    if (bvRp.i >= n - 1) { bvReplayPause(); return; }
+    bvReplayApply(bvRp.i + 1);
+  }, 220);
+}
+
+function bvReplaySeek(v) {
+  bvReplayPause();
+  bvReplayApply(parseInt(v, 10) || 0);
+}
+
+function bvReplayMode(mode) {
+  if (!REPLAY || !REPLAY[mode]) return;
+  bvReplayPause();
+  bvRp.mode = mode;
+  bvRp.i = 0;
+  document.getElementById('bv-seg-weekly').className = mode === 'weekly' ? 'active' : '';
+  document.getElementById('bv-seg-monthly').className = mode === 'monthly' ? 'active' : '';
+  var scrub = document.getElementById('bv-scrub');
+  if (scrub) scrub.max = REPLAY[mode].labels.length - 1;
+  bvReplayApply(0);
+}
+
+function bvReplayLive() {
+  bvReplayPause();
+  bvRp.on = false;
+  for (var r = 0; r < PATHS.length; r++) PATHS[r].band = null;
+  var live = document.getElementById('bv-live-btn');
+  if (live) live.className = 'live';
+  var panel = document.getElementById('bv-player');
+  if (panel) panel.classList.remove('replaying');
+  bvSetEl('bv-replay-date', 'live');
+  bvSetEl('bv-replay-note', 'Measured chokepoint throughput · demand held at the Comtrade baseline');
+  if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
+  bvRenderKPIs();
+}
+
+function bvInitReplay() {
+  if (!REPLAY || !REPLAY.weekly || !REPLAY.weekly.labels || !REPLAY.weekly.labels.length) return;
+  var panel = document.getElementById('bv-player');
+  if (panel) panel.style.display = 'block';
+  var scrub = document.getElementById('bv-scrub');
+  if (scrub) scrub.max = REPLAY.weekly.labels.length - 1;
+}
+
 // ── Init ─────────────────────────────────────────────────────────────────────
 bvRenderKPIs();
 bvRenderRemoved();
 bvApplyHormuzUI();
+bvInitReplay();
 
 document.addEventListener('click', function (e) {
   if (e.target.closest && !e.target.closest('#bv-popup') && !e.target.closest('#map')) {
@@ -1135,6 +1354,7 @@ def render_globe_html(
     hormuz_rows_html: str,
     gnn_note_html: str,
     density_basemap: str = "",
+    replay: dict | None = None,
 ) -> str:
     """Fill the template. Tokens are replaced literally, so JS/CSS need no escaping."""
     import json
@@ -1166,6 +1386,7 @@ def render_globe_html(
         "@@DENSITY_IMAGE@@": density_basemap,
         "@@LEGEND@@": legend_html,
         "@@HZ_ROWS@@": hormuz_rows_html,
+        "@@REPLAY@@": json.dumps(replay or {}),
     }
     html = GLOBE_HTML
     for token, value in tokens.items():

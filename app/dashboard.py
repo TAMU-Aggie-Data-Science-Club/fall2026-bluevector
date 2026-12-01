@@ -349,6 +349,77 @@ def load_hormuz_data() -> pd.DataFrame | None:
         return None
 
 
+@st.cache_data(show_spinner="Loading replay frames…")
+def load_weekly_replay() -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    """Precomputed weekly/monthly frames from ``build_weekly_replay.py``, or None."""
+    flows_path = PROCESSED_DIR / "weekly_replay.parquet"
+    kpi_path = PROCESSED_DIR / "weekly_replay_kpis.csv"
+    if not (flows_path.exists() and kpi_path.exists()):
+        return None
+    try:
+        return pd.read_parquet(flows_path), pd.read_csv(kpi_path)
+    except Exception:
+        return None
+
+
+def replay_band(util: float, edge_type: str = "") -> str:
+    """Utilisation → one character, on exactly the cut-offs ``util_to_color`` uses.
+
+    Connectors get a fixed ``c``: ``util_to_color`` never bands them either (their
+    utilisation runs two orders of magnitude below a corridor's, so a threshold on it
+    would grey the whole network). Everything else takes the legend's 0–3.
+    """
+    if edge_type == "connector":
+        return "c"
+    if util > 0.95:
+        return "3"
+    if util > 0.70:
+        return "2"
+    if util > 0.40:
+        return "1"
+    return "0"
+
+
+def build_replay_payload(path_rows: list[dict], loaded) -> dict:
+    """Compact per-frame payload for the globe's transport bar.
+
+    ``bands`` is one character per drawn row per frame (about 200 bytes a frame instead
+    of 200 numbers); ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share,
+    stranded mb/d, barrel-mile change]. Rows, not edges: a lane split at the
+    antimeridian draws twice and both halves must take the edge's band.
+    """
+    if not loaded or not path_rows:
+        return {}
+    flows, kpi_df = loaded
+    edge_ids = [str(r["edge_id"]) for r in path_rows]
+    payload: dict = {}
+    for granularity in ("weekly", "monthly"):
+        frame_flows = flows[flows["granularity"] == granularity]
+        frame_kpis = kpi_df[kpi_df["granularity"] == granularity].sort_values("period")
+        if frame_flows.empty or frame_kpis.empty:
+            continue
+        util = frame_flows.pivot(
+            index="frame_id", columns="edge_id", values="utilization"
+        )
+        bands, kpis, labels = [], [], []
+        for krow in frame_kpis.itertuples():
+            if krow.frame_id not in util.index:
+                continue
+            row = util.loc[krow.frame_id]
+            bands.append("".join(
+                replay_band(_num(row.get(r["edge_id"], 0.0)), str(r.get("edge_type", "")))
+                for r in sorted(path_rows, key=lambda r: r["ri"])
+            ))
+            labels.append(str(krow.period))
+            kpis.append([
+                int(krow.cp_transits), float(krow.rerouted_mbd), float(krow.extra_days),
+                float(krow.suez_share_pct), float(krow.stranded_mbd),
+                float(krow.barrel_miles_pct),
+            ])
+        payload[granularity] = {"labels": labels, "bands": bands, "kpis": kpis}
+    return payload
+
+
 # ---------------------------------------------------------------------------
 # Colour helpers
 # ---------------------------------------------------------------------------
@@ -493,6 +564,10 @@ def build_layer_data(
         for seg in segs:
             path_rows.append({
                 "edge_id":    eid, "edge_type":  e_type, "passage": passage,
+                # Row index in this list. The map build re-sorts PATHS for draw order
+                # (connectors, lanes, chokepoints), so a replay frame's band string
+                # cannot be indexed by array position — it is indexed by this.
+                "ri":         len(path_rows),
                 "path":       seg, "color":      color,  "width":   width,
                 "util_pct":   round(util * 100, 1),
                 "transits":   transits, "delay_days": delay,
@@ -948,6 +1023,7 @@ def main() -> None:
         hormuz_rows_html = hormuz_rows_html,
         gnn_note_html  = gnn_note_html,
         density_basemap = load_density_basemap() if view_mode == "map" else "",
+        replay         = build_replay_payload(path_rows, load_weekly_replay()),
     )
 
     # height is a placeholder: the page's own script expands the iframe to the

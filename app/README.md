@@ -10,6 +10,7 @@ The panels read saved model artifacts, so a missing file hides that panel instea
 | Brent signal | `data/processed/brent_scenario_impacts.parquet` (exact scenario match only) |
 | GNN toggle | `data/processed/gnn_edge_predictions.parquet` (from `scripts/gnn/evaluate_gnn.py`) |
 | Hormuz crisis button | `data/processed/hormuz_transfer_weekly_predictions.csv` (from `scripts/gnn/evaluate_hormuz_transfer.py`) |
+| Weekly / monthly replay | `data/processed/weekly_replay.parquet` + `weekly_replay_kpis.csv` (from `scripts/flow_model/build_weekly_replay.py`) |
 
 When the GNN file or the Hormuz file is absent, the dashboard says so, disables the control and keeps showing the flow model.
 
