@@ -337,6 +337,17 @@ backtest MAE 2.094 → 1.957 (−6.5 %) and RMSE −2.9 %, skill vs random walk 
 random walk, AR(1) and the network-free Ridge are identical to four decimals; scenario sensitivities
 move by at most $0.035 on a $122–126 estimate.
 
+Against the last saved runs from before this work — the 27 Nov GNN scorecard and the 18 Nov price
+impacts, both produced by code that has not changed since — the whole lane effort reads better on the
+GNN and unattributable on the price. GNN held-out MAE improves in eight of the twelve model cells: the
+physics-conditional check gains most (Ever Given 42.20 → 33.03, −21.7 %, Panama 41.86 → 39.32, −6.1 %),
+`real_only` improves on all three events (−1.1 %, −0.2 %, −1.3 %), and direction match rises on five
+of six (Ever Given 0.65 → 0.73); two cells are worse (Red Sea simulated+real +0.2 %, Red Sea
+physics-conditional +6.7 %). The price artifacts of 18 Nov predate a feature-set change, so their
+difference mixes code with graph and is reported, not claimed: predicted level −$1.7 on average
+(125.1–127.3 → 122.2–125.6) and the largest single scenario impact moves from the Suez and
+Mediterranean compounds to the Cape of Good Hope (+$0.90), an ordering nothing has validated.
+
 What stays absent after the additions is faint rather than structural: the remaining uncovered lit
 cells in these waters are broad smears (west Pacific 25 N 140 E at 50–58 density, the Banda Sea at
 0–8), not corridors. The 1-degree pass also flags wide bands beside busy lanes — the South China Sea
