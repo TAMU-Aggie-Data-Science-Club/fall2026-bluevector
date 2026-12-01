@@ -45,7 +45,7 @@ searoute ──┘                                                       ├→ 
 | 7 | Price | edge outputs + Brent | `price_backtest_report.csv` | NumPy Ridge | 2.6% RMSE gain vs random walk; statistically uncertain |
 | 8 | Dashboard | graph + scenario outputs | Streamlit app (**built, partial**) | Streamlit, PyDeck, Kepler.gl | manual review |
 
-**Scale.** 142 nodes (100 ports, 42 junctions), 279 edges (10 chokepoints, 69 lanes, 200 connectors),
+**Scale.** 148 nodes (100 ports, 48 junctions), 278 edges (10 chokepoints, 69 lanes, 199 connectors),
 5,380 port pairs, 144,826,807 barrels of crude per week in the baseline.
 
 ---
@@ -215,10 +215,10 @@ searoute and `global_land_mask`. Output: `config/validation_results.csv`.
 |---|---|---|
 | Identity and schema | unique node/edge ids, endpoints exist, no self-loops, no duplicate pairs, positive lengths, coordinates match | 8 PASS |
 | Snapping | endpoints within 100 nm | **WARN** — 8 edges: E004, E007, E014, E493, E029, E030, E032, E033 |
-| Connectivity | junction graph connected; full graph connected (150 nodes, 288 edges) | 2 PASS |
+| Connectivity | junction graph connected; full graph connected (148 nodes, 278 edges) | 2 PASS |
 | Passage correctness | chokepoint `searoute_passage` = `traversed_passages`; non-chokepoint edges cross no passage; the `none` labels are exactly Hormuz, Bosporus, Gibraltar | 3 PASS |
 | Alternatives | every group has a second passage: Suez detour 12,538 nm vs 319 direct; Bab-el-Mandeb 12,588 vs 270; Panama 10,791 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Cape 12,449 vs 409; Magellan 10,597 vs 348; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
-| Geometry | 88 core edges within 5 % of a fresh searoute; 22 of 25 junction pairs within 1.15× of searoute (**WARN** — three empty-ocean baselines: Indian mid → Magellan 1.27×, Cape Indian → Pacific equatorial 1.33×, Cape Atlantic → Magellan 1.31×); all junctions in water | 2 PASS, 1 WARN |
+| Geometry | 79 core edges within 5 % of a fresh searoute; 20 of 24 junction pairs within 1.15× of searoute (**WARN** — four empty-ocean baselines: Indian mid → Magellan 1.40×, Sri Lanka → Magellan Pacific 1.29×, Cape Indian → Magellan Atlantic 1.61×, New Zealand → Caribbean 1.55×); all junctions in water | 2 PASS, 1 WARN |
 | Ports | every port has ≥1 connector; ≤3 connectors; no automatic connector crosses a chokepoint | 3 PASS |
 | Groups | `asia_europe` = Suez, Bab-el-Mandeb, Cape; `indian_pacific` = Malacca, Sunda; `atlantic_pacific` = Panama, Magellan | 3 PASS |
 
@@ -228,11 +228,21 @@ absence rather than pretending a detour exists.
 Both WARNs are real but bounded defects, and both are reported rather than suppressed. Eight long
 edges have route endpoints more than 100 nm from their node coordinates (searoute keeps few network
 points in open ocean); that does not disconnect the graph or change any flow result. The path WARN is
-three sampled pairs whose *direct* searoute runs across water with no observed traffic (the empty
-South Pacific, and the 40–50 S South Atlantic at 31.5 % support) while the graph follows the
-Cape–Brazil–Magellan trunk and the Peru corridor at 65–100 % support per leg; the ratios therefore
-flatter searoute, not the graph. Each pair, its ratio and that reason are printed in the check detail
-and listed in `KNOWN_WIDE_PAIRS`.
+four sampled pairs whose *direct* searoute runs across water with little or no observed traffic (the
+empty South Pacific at 34.7 % support and mean density 7.3; the 40–50 S South Atlantic at 16.4 %
+support, density 5.6) while the graph follows the Sunda and Australian east-coast corridor, the Brazil
+coast (41–71 density per leg) and the Tasman–US West Coast corridor; the ratios therefore flatter
+searoute, not the graph. Each pair, its ratio and that reason are printed in the check detail and
+listed in `KNOWN_WIDE_PAIRS`.
+
+Waypoints sit where ships actually pass, not at convenient symmetry. Five mid-ocean junctions were
+removed after measuring them: the Central North Atlantic, North Pacific, Pacific equatorial, South
+Atlantic mid-basin and Brazil basin waypoints all scored *worse* on mean density than the direct
+coastal-to-coastal route (US East → Iberia 156 vs 138 via the North Atlantic node; East Asia → US West
+Coast 142 vs 136 via the North Pacific node; Peru → North Pacific 87 vs 62), so lanes now run coast to
+coast and the map no longer draws chords across empty basin. Three coastal junctions replaced them:
+Hawaii, the east Australian coast and northern New Zealand, whose lanes (Hawaii → US West Coast 162
+density, East Asia → Hawaii 112, Australia east → Sunda 92) are the busiest water in the Pacific.
 
 ---
 

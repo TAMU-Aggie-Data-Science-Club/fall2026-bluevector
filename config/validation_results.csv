@@ -6,7 +6,7 @@ no self-loops,PASS,
 no duplicate node pairs,PASS,[]
 length_nm positive and non-null,PASS,
 edge coordinates match node table,PASS,[]
-snap distances <= 100 nm,WARN,"['E004', 'E007', 'E014', 'E493', 'E029', 'E030', 'E032', 'E033']"
+snap distances <= 100 nm,WARN,"['E004', 'E007', 'E014', 'E493', 'E030', 'E032', 'E033', 'E034']"
 junction graph is connected,PASS,
 chokepoint edges: searoute_passage == traversed_passages,PASS,[]
 non-chokepoint edges cross no passage,PASS,[]
@@ -24,11 +24,11 @@ sunda: alternative exists,PASS,detour 2286 nm vs 330 nm direct
 group asia_europe: >= 2 passages,PASS,"passages: ['babalmandab', 'south_africa', 'suez']"
 group atlantic_pacific: >= 2 passages,PASS,"passages: ['chili', 'panama']"
 group indian_pacific: >= 2 passages,PASS,"passages: ['malacca', 'sunda']"
-edge length within 5% of searoute (88 edges),PASS,"(edge, ours, searoute): []"
-junction-to-junction paths within 1.15x of searoute (25 pairs),WARN,"outliers: []; empty-ocean baselines: J_indian_mid->J_magellan_atlantic 1.27x (direct searoute crosses water with no observed traffic; the graph follows the AIS corridor), J_cape_indian->J_pacific_equatorial 1.33x (direct searoute crosses water with no observed traffic; the graph follows the AIS corridor), J_cape_atlantic->J_magellan_atlantic 1.31x (direct searoute crosses water with no observed traffic; the graph follows the AIS corridor)"
+edge length within 5% of searoute (79 edges),PASS,"(edge, ours, searoute): []"
+junction-to-junction paths within 1.15x of searoute (24 pairs),WARN,"outliers: []; empty-ocean baselines: J_indian_mid->J_magellan_atlantic 1.4x (direct searoute crosses water with no observed traffic; the graph follows the AIS corridor), J_sri_lanka->J_magellan_pacific 1.29x (direct crosses the empty South Pacific (34.7% support, mean density 7.3); the graph goes via Sunda, the Australian east coast and Panama), J_cape_indian->J_magellan_atlantic 1.61x (direct crosses the 40-50S South Atlantic (16.4% support, mean density 5.6); the graph follows the Brazil coast, every leg at 41-71 density), J_new_zealand->J_caribbean 1.55x (direct crosses the central South Pacific (mean density 14.4; the NZ-Panama leg is 12.8% support at density 4.9); the graph follows the Tasman and US West Coast corridor)"
 all junctions are in water,PASS,[]
-full graph: edge_id unique,PASS,288 edges
+full graph: edge_id unique,PASS,278 edges
 full graph: every port has >= 1 connector,PASS,100 ports; missing: []
 full graph: at most 3 connectors per port,PASS,"max 3 per port, avg 2.0"
 full graph: no automatic connector crosses a chokepoint,PASS,[]
-full graph: whole network is connected,PASS,"150 nodes, 288 edges"
+full graph: whole network is connected,PASS,"148 nodes, 278 edges"

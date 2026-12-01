@@ -38,7 +38,7 @@ snaps each end to its own sea network, so small length differences are expected;
 SNAP_WARN_NM are WARNs, not FAILs. "Practical" alternatives are not scored: a path that exists but
 is far longer than the direct route (e.g. around the Cape) still counts as an alternative.
 
-Findings (50 junctions, 88 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
+Findings (48 junctions, 79 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
   - PASS  all integrity checks (1): unique IDs, endpoints resolve, no self-loops or duplicate
           pairs, positive lengths, coordinates match junctions.csv.
   - PASS  connectivity (2): the junction graph is a single component.
@@ -55,28 +55,29 @@ Findings (50 junctions, 88 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Africa 12,449 vs 409; Panama 10,791 vs 154; Chile 10,597 vs 348) and modest in SE
           Asia (Malacca 1,917 vs 698; Sunda 2,286 vs 330). Every group holds >= 2 passages:
           asia_europe, atlantic_pacific, indian_pacific.
-  - PASS  edge lengths (5a): 88 of 88 within 5% of a fresh searoute.
-  - WARN  junction-to-junction paths (5b): 22 of 25 sampled pairs within 1.15x. The other three
-          (Indian mid -> Magellan 1.27x, Cape Indian -> Pacific equatorial 1.33x, Cape Atlantic
-          -> Magellan 1.31x) share one cause: searoute's direct line crosses water with no
-          observed traffic (the 40-50S South Atlantic between the Cape and Magellan, measured
-          at 31.5% support, and the empty South Pacific), while the graph runs the Cape-Brazil-
-          Magellan trunk and the Peru corridor at 65-100% support per leg. The pairs, ratios and
-          that reason are printed in the check detail (see KNOWN_WIDE_PAIRS), so a detour
-          anywhere else still fails.
+  - PASS  edge lengths (5a): 79 of 79 within 5% of a fresh searoute.
+  - WARN  junction-to-junction paths (5b): 20 of 24 sampled pairs within 1.15x, no unexplained
+          outlier. The four baselines (Indian mid -> Magellan 1.4x, Sri Lanka -> Magellan
+          Pacific 1.29x, Cape Indian -> Magellan Atlantic 1.61x, New Zealand -> Caribbean 1.55x)
+          all compare the graph against a direct searoute across water with little or no observed
+          traffic -- the empty South Pacific (34.7% support, mean density 7.3), the 40-50S South
+          Atlantic (16.4% support, density 5.6) -- while the graph runs the Sunda and Australian
+          east coast corridor, the Brazil coast (41-71 density per leg) and the Tasman-US West
+          Coast corridor. Each pair, ratio and reason is printed in the check detail (see
+          KNOWN_WIDE_PAIRS), so a detour anywhere else still fails.
   - PASS  all junctions in water (6).
-  - PASS  full graph (7): 100/100 ports have connectors (200 connectors, max 3 per port, 0
-          automatic connectors crossing a chokepoint), edge_ids unique, 150 nodes / 288 edges
+  - PASS  full graph (7): 100/100 ports have connectors (199 connectors, max 3 per port, 0
+          automatic connectors crossing a chokepoint), edge_ids unique, 148 nodes / 278 edges
           all in one component.
   - WARN  large snaps on some chokepoint edges (E004, E007, E014, E493, E029, E030, E032,
           E033). Accepted: searoute has few network points in open ocean.
 
-The mid-ocean junctions added for lane accuracy (South Atlantic, Indian Ocean, Mozambique
-basin, Peru basin, Pacific equatorial, Canaries, Brazil basin) are what puts 50 waypoints in the
-graph. Each was placed against the density raster, so they add legs that follow observed
-traffic; they also expose any lane that quietly re-traces a chokepoint, which is how the two
-passage violations above were found. The all-pairs scan is not part of the gate; run it when
-changing the topology.
+Waypoints are placed on observed traffic, not on symmetry. Every mid-ocean junction added for
+lane accuracy was re-measured against the density raster and dropped when the direct lane scored
+better (Central North Atlantic, North Pacific, Pacific equatorial, South Atlantic mid-basin,
+Brazil basin): a waypoint is only kept when the lane through it is denser than the direct route.
+What is left off the coasts is the Canaries approach, the Indian Ocean east of Madagascar and the
+Peru basin. The all-pairs scan is not part of the gate; run it when changing the topology.
 """
 
 import random
@@ -114,16 +115,23 @@ COORD_TOL = 1e-3
 # Sampled pairs whose direct searoute crosses water with no observed AIS traffic, so the
 # ratio flatters searoute rather than exposing a detour in the graph. Measured, not assumed:
 # the ratio is still reported, as a WARN.
-# One cause for all three: searoute's direct line runs where AIS shows no traffic (the empty
-# South Pacific from the Cape, and the 40-50S South Atlantic between the Cape and Magellan at
-# 31.5% support), while the graph follows the Cape-Brazil-Magellan corridor and the Peru
-# coast, whose every leg sits at 65-100% support. The ratios are still printed.
+# Both are the same shape: searoute's direct line crosses the empty 40-50S South Atlantic and
+# the empty South Pacific off the Cape, while the graph follows the Cape-Brazil-Magellan
+# corridor and the Peru coast, whose every leg sits at 65-100% support.
 EMPTY_OCEAN = ("direct searoute crosses water with no observed traffic; "
                "the graph follows the AIS corridor")
 KNOWN_WIDE_PAIRS = {
-    ("J_cape_indian", "J_pacific_equatorial"): EMPTY_OCEAN,
     ("J_indian_mid", "J_magellan_atlantic"): EMPTY_OCEAN,
     ("J_cape_atlantic", "J_magellan_atlantic"): EMPTY_OCEAN,
+    ("J_sri_lanka", "J_magellan_pacific"): (
+        "direct crosses the empty South Pacific (34.7% support, mean density 7.3); "
+        "the graph goes via Sunda, the Australian east coast and Panama"),
+    ("J_cape_indian", "J_magellan_atlantic"): (
+        "direct crosses the 40-50S South Atlantic (16.4% support, mean density 5.6); "
+        "the graph follows the Brazil coast, every leg at 41-71 density"),
+    ("J_new_zealand", "J_caribbean"): (
+        "direct crosses the central South Pacific (mean density 14.4; the NZ-Panama leg is "
+        "12.8% support at density 4.9); the graph follows the Tasman and US West Coast corridor"),
 }
 MAX_CONNECTORS = 3                      # DELIVERABLE3: each port gets up to 3 connectors
 
