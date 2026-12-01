@@ -9,10 +9,14 @@ The panels read saved model artifacts, so a missing file hides that panel instea
 | Live metrics, globe colours | flow solver, run live for the selected throttles |
 | Brent card | `data/processed/brent_weekly_series.csv` and `brent_scenario_impacts.parquet` (from `scripts/price/brent_model.py`; scenario row is an exact match only) |
 | GNN toggle | `data/processed/gnn_edge_predictions.parquet` (from `scripts/gnn/evaluate_gnn.py`) |
-| Custom disruption | the flow solver, run live on the globe's own per-chokepoint throttles |
+| Custom disruption | the flow solver, run live on the globe's own per-chokepoint throttles (all ten gates, Magellan included); the weekly player is hidden because custom has no weekly frames |
 | Weekly / monthly replay | `data/processed/weekly_replay.parquet` + `weekly_replay_kpis.csv` (from `scripts/flow_model/build_weekly_replay.py`) |
 
 When the GNN file is absent, the dashboard says so, disables the control and keeps showing the flow model.
+
+## Phone layout
+
+At 700 px and narrower, the two fixed panels become bottom sheets opened from the **Controls** and **Metrics** buttons at the right edge. The top bar scrolls horizontally so every scenario chip stays reachable, and the replay player spans the screen. The player is hidden in Custom mode because a custom solve has no weekly frames.
 
 ## Run locally
 

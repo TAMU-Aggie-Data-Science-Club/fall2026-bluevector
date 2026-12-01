@@ -34,13 +34,14 @@ PROCESSED_DIR = ROOT / "data" / "processed"
 # Gates whose weekly count measures a door's capacity. The Cape of Good Hope is deliberately
 # absent: its weekly count measures how much traffic *chose* the detour, not how much the Cape
 # can pass, so throttling it would invent a closure it does not have. Magellan reports as
-# "chili" and has no edge in this graph, so it drops out below.
+# "chili" and is the E052 strait edge, so its measured count is a gate like the others.
 GATE_PASSAGES = (
     "suez",
     "babalmandab",
     "ormuz",
     "malacca",
     "panama",
+    "chili",
     "bosporus",
     "gibraltar",
     "sunda",

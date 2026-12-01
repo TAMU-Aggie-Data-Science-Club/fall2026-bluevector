@@ -802,6 +802,7 @@ CHOKEPOINTS = [
     ("ormuz",        "Strait of Hormuz"),
     ("malacca",      "Strait of Malacca"),
     ("panama",       "Panama Canal"),
+    ("chili",        "Strait of Magellan"),
     ("south_africa", "Cape of Good Hope"),
     ("bosporus",     "Bosporus"),
     ("gibraltar",    "Strait of Gibraltar"),

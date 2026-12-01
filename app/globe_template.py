@@ -375,15 +375,61 @@ html, body {
   #bv-legend { display: none; }
   #bv-player { min-width: 0; width: calc(100vw - 28px); }
 }
+/* ── Phone layout ─────────────────────────────────────────────────────────── */
+/* The two panels become bottom sheets. Two floating buttons open them, so the
+   map is unobstructed on a phone instead of sitting under two fixed columns. */
+#bv-mtabs {
+  display: none; position: fixed; right: 10px; top: 50%; transform: translateY(-50%);
+  flex-direction: column; gap: 7px; z-index: 1300;
+}
+.bv-mtab {
+  padding: 8px 10px; border-radius: 20px;
+  border: 1px solid rgba(56,189,248,.3); background: rgba(2,8,23,.92);
+  color: #38bdf8; font-size: 9px; font-weight: 800; letter-spacing: .04em;
+  font-family: inherit; line-height: 1; cursor: pointer;
+  box-shadow: 0 4px 18px rgba(0,0,0,.5);
+}
+.bv-mtab.on { background: rgba(56,189,248,.22); border-color: rgba(56,189,248,.6); }
+.bv-sheet-x {
+  display: none; position: absolute; top: 8px; right: 9px;
+  width: 24px; height: 24px; border: none; border-radius: 50%;
+  background: rgba(100,116,139,.15); color: #94a3b8;
+  font-size: 13px; line-height: 1; font-family: inherit; cursor: pointer; z-index: 2;
+}
 @media (max-width: 700px) {
-  #bv-topbar { padding: 6px 8px; gap: 5px; }
-  .bv-scn-btn, .bv-hz-btn { font-size: 8px; padding: 3px 7px; letter-spacing: 0; }
+  /* One swipeable row: clipping would make the last crisis chip unreachable. */
+  #bv-topbar {
+    top: 8px; left: 8px; right: 8px; transform: none; max-width: none;
+    justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
+    padding: 7px 10px; gap: 6px; border-radius: 14px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #bv-topbar::-webkit-scrollbar { display: none; }
+  #bv-topbar > * { flex-shrink: 0; }
+  .bv-scn-btn, .bv-hz-btn { font-size: 9px; padding: 4px 9px; letter-spacing: 0; }
+  #bv-mtabs { display: flex; }
+  #bv-left, #bv-right {
+    display: none; top: auto; bottom: 8px; left: 8px; right: 8px;
+    width: auto; max-height: 72vh; padding: 14px 14px 12px; z-index: 1400;
+  }
+  #bv-left.mobile-open, #bv-right.mobile-open { display: block; }
+  .bv-sheet-x { display: block; }
+  #bv-player { bottom: 8px; width: calc(100vw - 16px); }
+  #bv-replay-note { font-size: 8px; }
 }
 </style>
 </head>
 <body>
 
 <div id="map"></div>
+
+<!-- Phone: open the two panels as sheets. Hidden at desktop widths. -->
+<div id="bv-mtabs">
+  <button class="bv-mtab" id="bv-mtab-left" onclick="bvMobilePanel('left')"
+          aria-label="Open model controls">⚙ Controls</button>
+  <button class="bv-mtab" id="bv-mtab-right" onclick="bvMobilePanel('right')"
+          aria-label="Open metrics">📊 Metrics</button>
+</div>
 
 <!-- Top bar -->
 <div class="bv-panel" id="bv-topbar">
@@ -408,6 +454,7 @@ html, body {
 
 <!-- Left panel -->
 <div class="bv-panel" id="bv-left">
+  <button class="bv-sheet-x" onclick="bvMobilePanel('none')" aria-label="Close controls">✕</button>
   <h2>⚙&nbsp; Model Controls</h2>
   <div class="bv-toggle">
     <button id="bv-btn-flow" class="@@FLOW_CLS@@" onclick="bvSetModel('flow')">Flow Model</button>
@@ -447,6 +494,7 @@ html, body {
 
 <!-- Right panel -->
 <div class="bv-panel" id="bv-right">
+  <button class="bv-sheet-x" onclick="bvMobilePanel('none')" aria-label="Close metrics">✕</button>
   <h2 id="bv-kpi-title">📊&nbsp; Model</h2>
   <div id="bv-kpis"></div>
   <!-- Both states run the flow model — only the chokepoints are measured — so the
@@ -1043,6 +1091,18 @@ function bvSyncMode() {
   if (c) c.className = UI_MODE === 'custom' ? 'active' : '';
   var panel = document.getElementById('bv-custom');
   if (panel) panel.style.display = UI_MODE === 'custom' ? 'block' : 'none';
+  // A custom solve has no weekly frames, so the measured player would be showing a
+  // different input. Hide it while Custom is active and show it again for Presets.
+  var player = document.getElementById('bv-player');
+  if (player) {
+    if (UI_MODE === 'custom') {
+      bvReplayPause();
+      if (bvRp.on) bvReplayLive();
+      player.style.display = 'none';
+    } else if (REPLAY && REPLAY.weekly && REPLAY.weekly.labels && REPLAY.weekly.labels.length) {
+      player.style.display = 'block';
+    }
+  }
 }
 
 // History opens on the newest measured week, so crossing over changes one week, not seven
@@ -1437,6 +1497,35 @@ function bvSeekCrisis(key) {
 }
 
 // ── Presets / custom disruption ──────────────────────────────────────────────
+// Phone sheets: only one panel is open at a time, and the open button reports it.
+function bvMobilePanel(which) {
+  var left = document.getElementById('bv-left');
+  var right = document.getElementById('bv-right');
+  if (!left || !right) return;
+  var target = which === 'left' ? left : (which === 'right' ? right : null);
+  var wasOpen = !!target && target.classList.contains('mobile-open');
+  left.classList.remove('mobile-open');
+  right.classList.remove('mobile-open');
+  if (target && !wasOpen) target.classList.add('mobile-open');
+  var tl = document.getElementById('bv-mtab-left');
+  var tr = document.getElementById('bv-mtab-right');
+  if (tl) tl.classList.toggle('on', !!target && !wasOpen && which === 'left');
+  if (tr) tr.classList.toggle('on', !!target && !wasOpen && which === 'right');
+}
+
+// A wider window gets the fixed columns back; drop any sheet state left behind.
+window.addEventListener('resize', function () {
+  if (window.innerWidth <= 700) return;
+  ['bv-left', 'bv-right'].forEach(function (id) {
+    var p = document.getElementById(id);
+    if (p) p.classList.remove('mobile-open');
+  });
+  ['bv-mtab-left', 'bv-mtab-right'].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b) b.classList.remove('on');
+  });
+});
+
 function bvSetUiMode(mode) {
   if (mode === UI_MODE || (mode !== 'presets' && mode !== 'custom')) return;
   UI_MODE = mode;
@@ -1736,7 +1825,7 @@ function bvInitReplay() {
     return;
   }
   var panel = document.getElementById('bv-player');
-  if (panel) panel.style.display = 'block';
+  if (panel) panel.style.display = UI_MODE === 'custom' ? 'none' : 'block';
   var scrub = document.getElementById('bv-scrub');
   if (scrub) scrub.max = REPLAY.weekly.labels.length - 1;
 }
