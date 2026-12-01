@@ -135,16 +135,24 @@ html, body {
 }
 .kpi-label { font-size:9px; font-weight:700; color:#475569; letter-spacing:.08em; text-transform:uppercase; }
 .kpi-value { font-size:20px; font-weight:900; color:#f1f5f9; margin-top:2px; line-height:1; }
+/* The unit rides on the same line as the number, one step smaller behind it. */
+.kpi-unit  { font-size:12px; font-weight:800; color:#94a3b8; letter-spacing:0; }
 .kpi-sub   { font-size:10px; color:#64748b; margin-top:2px; }
+/* Which input the panel is solving: measured weeks, or the live scenario. */
+.kpi-src-note { font-size:8.5px; line-height:1.5; color:#475569; margin:-1px 0 8px; }
 .kpi-warn  { color:#f97316 !important; }
 .kpi-crit  { color:#ef4444 !important; }
 .brent-box {
   background:rgba(250,204,21,.06); border:1px solid rgba(250,204,21,.18);
   border-radius:10px; padding:10px 11px; margin-top:6px;
 }
-.brent-label { font-size:9px; font-weight:700; color:#64748b; letter-spacing:.08em; text-transform:uppercase; }
+.brent-label { font-size:8.5px; font-weight:700; color:#64748b; letter-spacing:.05em;
+  text-transform:uppercase; white-space:nowrap; }
 .brent-value { font-size:19px; font-weight:900; color:#facc15; margin-top:2px; }
 .brent-ci    { font-size:10px; color:#64748b; margin-top:2px; }
+.brent-unit  { font-size:11px; font-weight:800; color:#ca8a04; letter-spacing:0; }
+.brent-spark { display:block; margin-top:6px; overflow:visible; }
+.brent-spark text { font-family: inherit; }
 
 /* ── Popup ────────────────────────────────────────────────────────────────── */
 #bv-popup {
@@ -321,15 +329,6 @@ html, body {
   font-size: 10px; font-weight: 800; color: #f1f5f9;
   font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; flex-shrink: 0;
 }
-#bv-live-btn {
-  padding: 4px 9px; border-radius: 20px; flex-shrink: 0;
-  border: 1px solid rgba(100,116,139,.35); background: rgba(100,116,139,.12);
-  color: #64748b; font-size: 9px; font-weight: 800; letter-spacing: .05em;
-  cursor: pointer; font-family: inherit;
-}
-#bv-live-btn.live {
-  border-color: rgba(45,212,191,.45); background: rgba(45,212,191,.14); color: #2dd4bf;
-}
 #bv-replay-note {
   font-size: 8.5px; color: #334155; margin-top: 6px;
   line-height: 1.5; text-align: center; white-space: nowrap;
@@ -411,8 +410,17 @@ html, body {
 
 <!-- Right panel -->
 <div class="bv-panel" id="bv-right">
-  <h2 id="bv-kpi-title">📊&nbsp; Live Metrics</h2>
+  <h2 id="bv-kpi-title">📊&nbsp; Scenario</h2>
   <div id="bv-kpis"></div>
+  <!-- Both states run the flow model — only the chokepoints are measured — so the
+       toggle says which throughput it solves on, not whether a model is involved. -->
+  <div class="bv-toggle" id="bv-src">
+    <button id="bv-src-hist" onclick="bvSource('hist')"
+            title="Measured chokepoint throughput for a past week, solved at the Comtrade demand baseline">History</button>
+    <button id="bv-src-scen" class="active" onclick="bvSource('scen')"
+            title="Your current presets and throttles, solved on the latest measured week">Scenario</button>
+  </div>
+  <div id="bv-src-note" class="kpi-src-note"></div>
   <div id="bv-brent"></div>
 </div>
 
@@ -447,10 +455,9 @@ html, body {
     </div>
     <input id="bv-scrub" type="range" min="0" max="0" value="0" step="1"
            oninput="bvReplaySeek(this.value)" aria-label="Replay position">
-    <div id="bv-replay-date">live</div>
-    <button id="bv-live-btn" class="live" onclick="bvReplayLive()">LIVE</button>
+    <div id="bv-replay-date">now</div>
   </div>
-  <div id="bv-replay-note">Measured chokepoint throughput · demand held at the Comtrade baseline</div>
+  <div id="bv-replay-note">Drag to replay measured weeks · ▶ plays 2019 → now</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
@@ -480,6 +487,8 @@ var REPLAY_SEEK = @@REPLAY_SEEK@@;
 // against its own pre-crisis mean — and survives a frame because it is a reading, not a time.
 var bvRp      = { on: false, mode: 'weekly', i: 0, metric: 'util', timer: null };
 var BRENT     = @@BRENT@@;
+// Weekly Brent, observed against the model's one-week-ahead price: [week, observed, predicted].
+var BRENT_SERIES = @@BRENT_SERIES@@;
 var REMOVED   = @@REMOVED@@;
 var MODEL     = "@@MODEL@@";
 var SCENARIO  = "@@SCENARIO_KEY@@";
@@ -945,10 +954,10 @@ function bvRenderKPIs() {
   // A replay frame carries its own five numbers; live mode reads the scenario solve.
   var K = bvKpiView();
   // The five numbers belong to a frame while the player is drawing one, so the heading
-  // says which frame rather than calling a replay week "live".
+  // names the week instead of calling a solved past week "live".
   var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
   bvSetEl('bv-kpi-title',
-    (f && f.label) ? '📊&nbsp; Replay · ' + f.label : '📊&nbsp; Live Metrics');
+    (f && f.label) ? '📊&nbsp; History · ' + f.label : '📊&nbsp; Scenario');
   bvSetEl('bv-kpis',
     '<div class="kpi"><div class="kpi-label">Chokepoint Crossings</div>' +
     '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
@@ -960,13 +969,13 @@ function bvRenderKPIs() {
 
     '<div class="kpi"><div class="kpi-label">Extra Delay</div>' +
     '<div class="kpi-value ' + warn(K.extra_days) + '">' +
-    (K.extra_days >= 0 ? '+' : '') +
-    '<span style="font-size:14px">' + K.extra_days + '</span> d</div>' +
+    (K.extra_days >= 0 ? '+' : '') + K.extra_days +
+    '<span class="kpi-unit"> d</span></div>' +
     '<div class="kpi-sub">avg voyage days/bbl vs baseline</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Suez Europe–Asia Share</div>' +
     '<div class="kpi-value">' + K.suez_share_pct +
-    '<span style="font-size:12px">%</span></div>' +
+    '<span class="kpi-unit">%</span></div>' +
     '<div class="kpi-sub">Suez ÷ (Suez + Cape) tankers</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Stranded Volume</div>' +
@@ -974,24 +983,114 @@ function bvRenderKPIs() {
     K.stranded_mbd + '</div>' +
     '<div class="kpi-sub">mb/d unserved demand</div></div>');
 
-  if (BRENT && BRENT.pred_brent_mean != null) {
-    var mean = parseFloat(BRENT.pred_brent_mean).toFixed(1);
-    var lo   = parseFloat(BRENT.pred_brent_lower_90).toFixed(1);
-    var hi   = parseFloat(BRENT.pred_brent_upper_90).toFixed(1);
-    var d    = BRENT.delta_brent_mean;
-    var ds   = (d !== null && d !== undefined)
-      ? (d >= 0 ? '+' : '') + parseFloat(d).toFixed(1) : null;
-    bvSetEl('bv-brent', '<h3>Brent Signal</h3><div class="brent-box">' +
-      '<div class="brent-label">Conditional Estimate</div>' +
-      '<div class="brent-value">$' + mean + ' / bbl</div>' +
-      '<div class="brent-ci">90% CI: $' + lo + ' – $' + hi + '</div>' +
-      (ds ? '<div class="brent-ci" style="color:#f97316;margin-top:3px">Δ baseline: ' + ds + ' $/bbl</div>' : '') +
-      '<div class="brent-ci" style="color:#334155;font-size:9px;margin-top:4px">Ridge regression · conditional assoc.</div>' +
-      '</div>');
-  } else {
-    bvSetEl('bv-brent', '<h3>Brent Signal</h3>' +
-      '<div class="bv-hint">No conditional estimate saved for this scenario.</div>');
+  bvSyncSource();
+  bvRenderBrent();
+}
+
+// ── Where the panel's numbers come from ──────────────────────────────────────
+// Neither state is "raw data": only the chokepoints have measured throughput, so every
+// edge without a counter is the flow model's answer. What the toggle picks is the input —
+// a past week's measured chokepoints, or the current presets and throttles.
+function bvSyncSource() {
+  var h = document.getElementById('bv-src-hist'), s = document.getElementById('bv-src-scen');
+  if (h) h.className = bvRp.on ? 'active' : '';
+  if (s) s.className = bvRp.on ? '' : 'active';
+  var note = document.getElementById('bv-src-note');
+  if (note) note.textContent = bvRp.on
+    ? 'Measured chokepoint throughput · demand at the Comtrade baseline'
+    : 'Current presets & throttles · solved on the latest measured week';
+}
+
+// History opens on the newest measured week, so crossing over changes one week, not seven
+// years. From there the scrubber is the control: every frame it lands on is a measured week.
+function bvSource(mode) {
+  if (mode === 'scen') {
+    if (bvRp.on) bvReplayLive();
+    return;
   }
+  var m = REPLAY && REPLAY[bvRp.mode];
+  if (!m || !m.labels || !m.labels.length) return;
+  bvReplayPause();
+  bvReplayApply(bvRp.on ? bvRp.i : m.labels.length - 1);
+}
+
+// ── Brent ────────────────────────────────────────────────────────────────────
+function bvRenderBrent() {
+  if (!BRENT || BRENT.pred_brent_mean == null) {
+    bvSetEl('bv-brent', '<h3>Brent Price</h3>' +
+      '<div class="bv-hint">No price estimate saved for this scenario.</div>');
+    return;
+  }
+  var mean = parseFloat(BRENT.pred_brent_mean).toFixed(1);
+  var lo   = parseFloat(BRENT.pred_brent_lower_90).toFixed(1);
+  var hi   = parseFloat(BRENT.pred_brent_upper_90).toFixed(1);
+  var d    = BRENT.delta_brent_mean;
+  var ds   = (d !== null && d !== undefined)
+    ? (d >= 0 ? '+' : '') + parseFloat(d).toFixed(1) : null;
+  var last = (BRENT_SERIES && BRENT_SERIES.length)
+    ? BRENT_SERIES[BRENT_SERIES.length - 1] : null;
+  // The estimate is one week past the last measured week, so that is the week it is for.
+  var ahead = '—';
+  if (last) {
+    var dt = new Date(last[0] + 'T00:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() + 7);
+    ahead = dt.toISOString().slice(0, 10);
+  }
+  bvSetEl('bv-brent', '<h3>Brent Price</h3><div class="brent-box">' +
+    '<div class="brent-label">Model · wk ending ' + ahead + '</div>' +
+    '<div class="brent-value">$' + mean + '<span class="brent-unit"> /bbl</span></div>' +
+    (last ? '<div class="brent-ci">last observed ' + last[0] +
+      ' <b style="color:#e2e8f0">$' + parseFloat(last[1]).toFixed(2) + '</b></div>' : '') +
+    '<div class="brent-ci">90% band $' + lo + ' – $' + hi + '</div>' +
+    (ds ? '<div class="brent-ci" style="color:#f97316;margin-top:3px">Δ baseline: ' + ds + ' $/bbl</div>' : '') +
+    bvBrentChart(BRENT_SERIES, parseFloat(BRENT.pred_brent_mean)) +
+    '<div class="brent-ci" style="color:#334155;font-size:8.5px;margin-top:3px">' +
+      'EIA weekly Brent (blue) vs model one week ahead (amber)</div>' +
+    '<div class="brent-ci" style="color:#334155;font-size:8.5px">' +
+      'Ridge on lagged price + Suez share · conditional assoc.</div>' +
+    '</div>');
+}
+
+// 52 weeks of observed against predicted, plus the scenario's next-week point. Hand-drawn
+// because the panel is 220 px wide and a chart library would cost more than the points do.
+function bvBrentChart(series, next) {
+  if (!series || series.length < 4) return '';
+  var pts = series.slice(-52), n = pts.length;
+  var W = 196, H = 60, L = 1, R = 6, T = 6, B = 11;
+  var vals = [];
+  for (var i = 0; i < n; i++) { vals.push(pts[i][1], pts[i][2]); }
+  var fcast = (next != null && isFinite(next)) ? next : null;
+  if (fcast !== null) vals.push(fcast);
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var pad = Math.max((hi - lo) * .1, .4); lo -= pad; hi += pad;
+  var X = function (i) { return L + (W - L - R) * i / Math.max(n - 1, 1); };
+  var Y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+  var path = function (k) {
+    var s = '';
+    for (var i = 0; i < n; i++) {
+      s += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(pts[i][k]).toFixed(1);
+    }
+    return s;
+  };
+  var lastY = Y(pts[n - 1][2]);
+  var seg = '';
+  if (fcast !== null) {
+    seg = '<path d="M' + X(n - 1).toFixed(1) + ' ' + lastY.toFixed(1) +
+          'L' + (W - R).toFixed(1) + ' ' + Y(fcast).toFixed(1) +
+          '" fill="none" stroke="#facc15" stroke-width="1" stroke-dasharray="2 2"/>' +
+          '<circle cx="' + (W - R).toFixed(1) + '" cy="' + Y(fcast).toFixed(1) +
+          '" r="2.4" fill="#facc15"/>';
+  }
+  return '<svg class="brent-spark" viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" ' +
+    'role="img" aria-label="Weekly Brent: observed and model one week ahead">' +
+    '<path d="' + path(1) + '" fill="none" stroke="#60a5fa" stroke-width="1.5" opacity=".8"/>' +
+    '<path d="' + path(2) + '" fill="none" stroke="#facc15" stroke-width="1.2" ' +
+      'stroke-dasharray="3 2" opacity=".85"/>' +
+    seg +
+    '<text x="0" y="' + (H - 1) + '" fill="#334155" font-size="7">' + pts[0][0] + '</text>' +
+    '<text x="' + (W - R) + '" y="' + (H - 1) + '" fill="#334155" font-size="7" ' +
+      'text-anchor="end">' + pts[n - 1][0] + '</text>' +
+    '</svg>';
 }
 
 // ── Removed edge list ────────────────────────────────────────────────────────
@@ -1283,8 +1382,8 @@ var BV_CHIP_IDS = {
   panama_drought_2023: 'bv-panama-btn',
   ever_given_2021:     'bv-evergiven-btn'
 };
-// The classes the page's own scenario gave each chip; the replay lends them out while it
-// plays and hands them back on LIVE.
+// The classes the page's own scenario gave each chip; History lends them to the frame it
+// is drawing and hands them back when the panel returns to the Scenario solve.
 var BV_CHIP_BASE = {};
 Object.keys(BV_CHIP_IDS).forEach(function (k) {
   var el = document.getElementById(BV_CHIP_IDS[k]);
@@ -1353,7 +1452,7 @@ function bvAnchorOf(key) {
   return (a && typeof a[bvRp.mode] === 'number') ? a[bvRp.mode] : null;
 }
 
-// While replaying the chips follow the frame, not the solve; on LIVE they go back to the
+// In History the chips follow the frame, not the solve; in Scenario they go back to the
 // classes the page rendered, which is what the sidebar's selectbox says.
 function bvSyncChips() {
   var lit = null;
@@ -1438,8 +1537,6 @@ function bvReplayApply(i) {
   }
   var panel = document.getElementById('bv-player');
   if (panel) panel.classList.add('replaying');
-  var live = document.getElementById('bv-live-btn');
-  if (live) live.className = '';
 
   if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
   bvRenderKPIs();
@@ -1489,12 +1586,10 @@ function bvReplayLive() {
   bvReplayPause();
   bvRp.on = false;
   for (var r = 0; r < PATHS.length; r++) { PATHS[r].u = null; PATHS[r].t = null; }
-  var live = document.getElementById('bv-live-btn');
-  if (live) live.className = 'live';
   var panel = document.getElementById('bv-player');
   if (panel) panel.classList.remove('replaying');
-  bvSetEl('bv-replay-date', 'live');
-  bvSetEl('bv-replay-note', 'Measured chokepoint throughput · demand held at the Comtrade baseline');
+  bvSetEl('bv-replay-date', 'now');
+  bvSetEl('bv-replay-note', 'Drag to replay measured weeks · ▶ plays 2019 → now');
   if (deckgl) deckgl.setProps({ layers: bvMakeLayers() });
   bvRenderKPIs();
   bvSyncChips();
@@ -1526,7 +1621,8 @@ bvSyncLegend();
 // that fetch rather than hiding a player whose data is a moment behind it.
 function bvBootReplay() {
   bvInitReplay();
-  // A preset click reloaded the page asking for its own week; everything else opens LIVE.
+  // A preset click reloaded the page asking for its own week; everything else opens on the
+  // Scenario solve.
   if (REPLAY_SEEK) { bvSeekScenario(REPLAY_SEEK); REPLAY_SEEK = ""; }
 }
 
@@ -1572,6 +1668,7 @@ def render_globe_html(
     junctions: list[dict],
     kpis: dict,
     brent_data: dict | None,
+    brent_series: list | None = None,
     removed_edges: list[str],
     model_mode: str,
     scenario_key: str,
@@ -1598,6 +1695,7 @@ def render_globe_html(
         "@@JUNCTIONS@@": json.dumps(junctions),
         "@@KPI@@": json.dumps(kpis),
         "@@BRENT@@": json.dumps(brent_data or {}),
+        "@@BRENT_SERIES@@": json.dumps(brent_series or []),
         "@@REMOVED@@": json.dumps(list(removed_edges)),
         "@@MODEL@@": model_mode,
         "@@SCENARIO_KEY@@": scenario_key,

@@ -337,6 +337,27 @@ def load_price_impacts() -> pd.DataFrame | None:
         return None
 
 
+@st.cache_data(show_spinner=False)
+def load_brent_series() -> list | None:
+    """Weekly Brent, observed vs the model's one-week-ahead price.
+
+    Written by ``scripts/price/brent_model.py`` over the weeks the fit never saw, so
+    the card can show the model against the price it was trying to hit instead of
+    one number with no history. ``None`` when the export has not been built.
+    """
+    path = PROCESSED_DIR / "brent_weekly_series.csv"
+    if not path.exists():
+        return None
+    try:
+        df = pd.read_csv(path)
+    except Exception:
+        return None
+    if not {"week_ending", "observed", "predicted"} <= set(df.columns):
+        return None
+    return [[str(r.week_ending)[:10], round(float(r.observed), 2), round(float(r.predicted), 2)]
+            for r in df.itertuples()]
+
+
 @st.cache_data(show_spinner="Loading Hormuz crisis data…")
 def load_hormuz_data() -> pd.DataFrame | None:
     path = PROCESSED_DIR / "hormuz_transfer_weekly_predictions.csv"
@@ -1169,6 +1190,7 @@ def main() -> None:
         junctions      = junction_rows,
         kpis           = kpis,
         brent_data     = brent_data,
+        brent_series   = load_brent_series(),
         removed_edges  = closed_edges,
         model_mode     = "gnn" if use_gnn else "flow",
         scenario_key   = scenario_key,

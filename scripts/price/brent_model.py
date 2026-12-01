@@ -5,6 +5,7 @@ route days and freight costs are not measured and cannot identify their Brent
 coefficients. Scenario outputs are conditional associations, not causal premiums.
 Run python -m scripts.price.backtest_price for the held-out scorecard.
 """
+import argparse
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -65,13 +66,37 @@ def load_history():
     return hist.reset_index(drop=True)
 
 
-def main():
+def weekly_series(calibration, model):
+    """Observed weekly Brent against the model's one-week-ahead price.
+
+    The model is fit before this window, so every row is a prediction of a week
+    the fit never saw — the honest picture of what the model adds over "last
+    week plus a bit". Same shape the dashboard's Brent card draws.
+    """
+    return pd.DataFrame({
+        'week_ending': pd.to_datetime(calibration.week_or_scenario_id).dt.strftime('%Y-%m-%d'),
+        'observed': calibration.brent_weekly_avg.to_numpy(float),
+        'predicted': model.predict(calibration),
+    }).round(3)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--series-only', action='store_true',
+                    help='write only the weekly observed/predicted series, leaving the scenario impacts alone')
+    args = ap.parse_args(argv)
     hist, features = build_features(load_history())
     # Separate current-vintage fit/calibration from the frozen historical backtest.
     # Reusing a 2023 radius for a newly refitted model would not be calibration.
     calibration = hist.tail(52)
     fitting = hist.iloc[:-52]
     model = BrentRidge(features).fit(fitting)
+    series = weekly_series(calibration, model)
+    series.to_csv(PROCESSED / 'brent_weekly_series.csv', index=False)
+    if args.series_only:
+        print(f"Saved {PROCESSED / 'brent_weekly_series.csv'}: {len(series)} out-of-sample weeks "
+              f"({series.week_ending.iloc[0]} → {series.week_ending.iloc[-1]})")
+        return
     residuals = np.sort(np.abs(calibration.brent_weekly_avg.to_numpy() - model.predict(calibration)))
     rank = min(len(residuals), int(np.ceil((len(residuals) + 1) * .9)))
     radius = float(residuals[rank - 1])
