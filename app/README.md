@@ -37,7 +37,7 @@ The full solver requires the existing OD matrix and weekly chokepoint attributes
 .venv/Scripts/python.exe scripts/package_dashboard_data.py
 ```
 
-This creates ignored `data/processed/dashboard_bundle.zip` and its `.sha256` file. No upload occurs. The archive contains exactly `data/interim/od_matrix.csv` and `data/processed/chokepoint_weekly_attributes.parquet`. Configuration and topology come from tracked `config/` files. No raw trade records, credentials or model checkpoints are bundled.
+This creates ignored `data/processed/dashboard_bundle.zip` and its `.sha256` file. No upload occurs. The archive contains exactly the runtime artifacts declared in `app/cloud_data.py`: the OD matrix, the weekly chokepoint attributes, the observed Brent series, the replay frames and KPIs, and the GNN predictions. Configuration and topology come from tracked `config/` files. No raw trade records, credentials or model checkpoints are bundled.
 
 Have the data owner approve the bundle's hosting and access terms before upload: the OD matrix derives from Comtrade and the weekly series from PortWatch; private storage does not automatically authorize public redistribution. See `DATA.md`. Use a durable HTTPS download endpoint returning ZIP bytes directly, not a Drive preview page or an expiring signed URL. No storage provider has yet been selected or provisioned.
 

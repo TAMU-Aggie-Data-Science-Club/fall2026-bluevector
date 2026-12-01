@@ -10,12 +10,16 @@ import zipfile
 FILES = (
     'data/interim/od_matrix.csv',
     'data/processed/chokepoint_weekly_attributes.parquet',
+    'data/processed/brent_weekly_series.csv',
+    'data/processed/weekly_replay.parquet',
+    'data/processed/weekly_replay_kpis.csv',
+    'data/processed/gnn_edge_predictions.parquet',
 )
 MAX_BYTES = 200 * 1024 * 1024
 
 
 def restore_bundle(root: Path, url: str, expected_sha256: str) -> str:
-    """Verify before writing; permit only the two declared data artifacts."""
+    """Verify before writing; permit only the declared data artifacts."""
     expected_sha256 = expected_sha256.strip().lower()
     if len(expected_sha256) != 64 or any(c not in '0123456789abcdef' for c in expected_sha256):
         raise ValueError('DATA_BUNDLE_SHA256 must contain 64 hexadecimal characters.')
@@ -35,7 +39,7 @@ def restore_bundle(root: Path, url: str, expected_sha256: str) -> str:
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         names = archive.namelist()
         if sorted(names) != sorted(FILES):
-            raise ValueError('The bundle must contain exactly the two declared dashboard files.')
+            raise ValueError('The bundle must contain exactly the declared dashboard files.')
         if sum(i.file_size for i in archive.infolist()) > MAX_BYTES:
             raise ValueError('The expanded dashboard bundle exceeds 200 MiB.')
         # Read all members first, verifying their ZIP checksums before changing local files.
