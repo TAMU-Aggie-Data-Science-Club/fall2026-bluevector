@@ -1018,7 +1018,7 @@ function bvRenderKPIs() {
   var warn = function (v) { return v > 3 ? 'kpi-crit' : v > 1 ? 'kpi-warn' : ''; };
   // A replay frame carries its own five numbers; live mode reads the scenario solve.
   var K = bvKpiView();
-  // The five numbers belong to a frame while the player is drawing one, so the heading
+  // The four numbers belong to a frame while the player is drawing one, so the heading
   // names the week instead of calling a solved past week "live".
   var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
   bvSetEl('bv-kpi-title',
@@ -1042,12 +1042,7 @@ function bvRenderKPIs() {
     '<div class="kpi"><div class="kpi-label">Suez Europe–Asia Share</div>' +
     '<div class="kpi-value">' + K.suez_share_pct +
     '<span class="kpi-unit">%</span></div>' +
-    '<div class="kpi-sub">Suez ÷ (Suez + Cape) tankers</div></div>' +
-
-    '<div class="kpi"><div class="kpi-label">Stranded Volume</div>' +
-    '<div class="kpi-value ' + (K.stranded_mbd > 0.5 ? 'kpi-crit' : '') + '">' +
-    K.stranded_mbd + '</div>' +
-    '<div class="kpi-sub">mb/d unserved demand</div></div>');
+    '<div class="kpi-sub">Suez ÷ (Suez + Cape) tankers</div></div>');
 
   bvSyncSource();
   bvRenderBrent();
@@ -1443,7 +1438,9 @@ function bvSeekCrisis(key) {
   // A measured crisis, not a scenario: move the player to its first measured week and
   // leave the model input (preset or custom) untouched.
   if (!REPLAY || !REPLAY.weekly) return;
-  bvSeekScenario(key);
+  // A measured crisis is not a second scenario: the app clears the calibrated
+  // scenario and seeks this week, so the other chips cannot stay active.
+  bvNavigate({ bv_action: 'seek_crisis', bv_value: key }, false);
 }
 
 // ── Presets / custom disruption ──────────────────────────────────────────────
@@ -1636,7 +1633,11 @@ function bvSyncChips() {
     var el = document.getElementById(BV_CHIP_IDS[k]);
     if (!el) return;
     var base = BV_CHIP_BASE[k] || 'bv-scn-btn';
-    el.className = base + (bvRp.on && k === lit ? ' active' : '');
+    if (!bvRp.on) { el.className = base; return; }
+    // History owns the highlight: drop the scenario's active class, then light only
+    // the chip whose measured week is on screen.
+    base = base.split(/\s+/).filter(function (c) { return c && c !== 'active'; }).join(' ');
+    el.className = base + (k === lit ? ' active' : '');
   });
 }
 
@@ -1679,7 +1680,7 @@ function bvKpiView() {
   if (!f || !f.kpi.length) return KPI;
   return {
     cp_transits: f.kpi[0], rerouted_mbw: f.kpi[1], extra_days: f.kpi[2],
-    suez_share_pct: f.kpi[3], stranded_mbd: f.kpi[4]
+    suez_share_pct: f.kpi[3]
   };
 }
 
@@ -1700,8 +1701,8 @@ function bvReplayApply(i) {
   if (scrub && String(scrub.value) !== String(bvRp.i)) scrub.value = bvRp.i;
   bvSetEl('bv-replay-date', f.label);
   var note = document.getElementById('bv-replay-note');
-  if (note && f.kpi.length > 5) {
-    var bm = f.kpi[5];
+  if (note && f.kpi.length > 4) {
+    var bm = f.kpi[4];
     note.textContent = 'Measured ' + (bvRp.mode === 'weekly' ? 'weekly' : 'monthly') +
       ' throughput · demand at baseline · ' + bm.toFixed(2) + '% barrel-miles';
   }
@@ -1790,9 +1791,10 @@ bvSyncLegend();
 // that fetch rather than hiding a player whose data is a moment behind it.
 function bvBootReplay() {
   bvInitReplay();
-  // A preset click reloaded the page asking for its own week; everything else opens on the
-  // Scenario solve.
+  // A preset click reloaded the page asking for its own week; a normal load opens on
+  // the first measured week of the all-open baseline.
   if (REPLAY_SEEK) { bvSeekScenario(REPLAY_SEEK); REPLAY_SEEK = ""; }
+  else { bvSeekScenario('baseline'); }
 }
 
 if (!REPLAY_URL) {

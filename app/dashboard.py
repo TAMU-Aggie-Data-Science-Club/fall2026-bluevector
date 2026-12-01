@@ -372,6 +372,8 @@ def load_weekly_replay() -> tuple[pd.DataFrame, pd.DataFrame] | None:
 # weeks whose measured Suez throughput *is* the crisis; Panama's is the first week the
 # drought cut the canal to about 0.7 of its pre-crisis norm (the preset's own 24/36).
 SCENARIO_ANCHOR_DATES = {
+    # The all-open baseline opens on the first measured replay week.
+    "baseline":            "2019-01-11",
     "ever_given_2021":     "2021-03-26",   # Suez at 0.46 of its mean — the blockage week
     "red_sea_2024":        "2024-01-26",   # 19.2 % Suez share, the trough already quoted
     "panama_drought_2023": "2023-11-10",   # 0.71 of its mean, against 24/36 = 0.67
@@ -457,8 +459,7 @@ def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
             labels.append(str(krow.period))
             kpis.append([
                 int(krow.cp_transits), float(krow.rerouted_mbw), float(krow.extra_days),
-                float(krow.suez_share_pct), float(krow.stranded_mbd),
-                float(krow.barrel_miles_pct),
+                float(krow.suez_share_pct), float(krow.barrel_miles_pct),
             ])
         payload[granularity] = {"labels": labels, "kpis": kpis, "u": utils, "t": transits}
     return payload
@@ -472,8 +473,8 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
     frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
     twice and both halves must carry the edge's value, and the map build re-sorts
     ``PATHS``, so a value's position is the row's ``ri``, not its array index.
-    ``kpis`` is [crossings, rerouted mb/week, extra days, Suez share, stranded mb/d,
-    barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
+    ``kpis`` is [crossings, rerouted mb/week, extra days, Suez share, barrel-mile
+    change]; ``anchors`` maps a preset to the frame at its own date.
     """
     if not loaded or not path_rows:
         return {}
@@ -735,7 +736,6 @@ def compute_kpis(scen_df: pd.DataFrame, summary: dict) -> dict:
         rerouted_mbw = float(
             scen_df.loc[scen_df["delta_volume_bbl"] > 0, "delta_volume_bbl"].sum() / 1e6
         )
-    stranded_mbd = float(summary.get("stranded_barrels",  0.0) / 7.0 / 1e6)
     cp_transits  = 0.0
     if "tanker_transits" in scen_df.columns and "edge_type" in scen_df.columns:
         cp_transits = float(
@@ -748,7 +748,6 @@ def compute_kpis(scen_df: pd.DataFrame, summary: dict) -> dict:
         "rerouted_mbw":   round(rerouted_mbw, 1),
         "extra_days":     round(extra_days,   1),
         "suez_share_pct": round(suez_share,   1),
-        "stranded_mbd":   round(stranded_mbd, 2),
     }
 
 
@@ -859,7 +858,7 @@ def init_state(params: dict) -> None:
         # Per-edge throttle overrides from the globe popup, keyed by edge_id.
         "edge_throttles": {},
         "model_mode":    "flow",
-        "scenario":      "2023–24 Red Sea / Houthi Crisis",
+        "scenario":      "Pre-Crisis Baseline (All Open)",
         # Which input the flow model solves: the calibrated presets, or the reader's own
         # chokepoint throttles on the all-open baseline.
         "sim_mode":      "presets",
@@ -1038,10 +1037,16 @@ def main() -> None:
             st.session_state.scenario = KEY_TO_LABEL[value]
             # The reload should land on the week that scenario is calibrated to.
             st.session_state.replay_seek = value
+        # The Hormuz chip is a measured-history seek, not a second crisis scenario:
+        # clear the calibrated scenario so only the Hormuz week is active.
+        if action == "seek_crisis" and value in SCENARIO_ANCHOR_DATES:
+            st.session_state.scenario = "Pre-Crisis Baseline (All Open)"
+            st.session_state.replay_seek = value
         st.session_state.edge_throttles = {}
         # Preset slider state only: in custom mode bv_throttles carries the custom solve,
         # which must not leak back into the preset sliders.
-        if not switch_scenario and st.session_state.sim_mode == "presets":
+        if (not switch_scenario and action != "seek_crisis"
+                and st.session_state.sim_mode == "presets"):
             for part in qp.get("bv_throttles", "").split(","):
                 key, _, raw = part.partition(":")
                 try:
