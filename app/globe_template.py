@@ -1438,8 +1438,8 @@ function bvSetModel(mode) {
 }
 
 function bvSeekCrisis(key) {
-  // A measured crisis, not a scenario: move the player to its first measured week and
-  // leave the model input (preset or custom) untouched.
+  // A measured crisis, not a scenario: move the player to its first measured week.
+  // Custom has no measured player, so the Python action returns to Presets too.
   if (!REPLAY || !REPLAY.weekly) return;
   // A measured crisis is not a second scenario: the app clears the calibrated
   // scenario and seeks this week, so the other chips cannot stay active.
@@ -1522,7 +1522,7 @@ function bvResetCustom() {
 
 function bvToggleScenario(key) {
   // Switches between a calibrated crisis scenario and the pre-crisis baseline.
-  // The sidebar's Scenario selectbox carries the same state, so it follows.
+  // A chip always means Presets; Custom is for the reader's own throttles.
   var next = SCENARIO === key ? 'baseline' : key;
   bvNavigate({ bv_action: 'set_scenario', bv_value: next }, false);
 }

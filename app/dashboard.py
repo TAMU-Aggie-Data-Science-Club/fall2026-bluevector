@@ -1023,12 +1023,18 @@ def main() -> None:
         # the previous scenario's throttle values must not follow it.
         switch_scenario = action == "set_scenario" and value in KEY_TO_LABEL
         if switch_scenario:
+            # A crisis chip is a calibrated preset, not a custom disruption: leave
+            # Custom so the selected scenario's throttles are the ones on screen.
+            # The reader's custom values stay in session state for their next visit.
+            st.session_state.sim_mode = "presets"
             st.session_state.scenario = KEY_TO_LABEL[value]
             # The reload should land on the week that scenario is calibrated to.
             st.session_state.replay_seek = value
         # The Hormuz chip is a measured-history seek, not a second crisis scenario:
-        # clear the calibrated scenario so only the Hormuz week is active.
+        # clear the calibrated scenario so only the Hormuz week is active. The
+        # measured player only exists in Presets, so a Custom visit leaves it too.
         if action == "seek_crisis" and value in SCENARIO_ANCHOR_DATES:
+            st.session_state.sim_mode = "presets"
             st.session_state.scenario = "Pre-Crisis Baseline (All Open)"
             st.session_state.replay_seek = value
         st.session_state.edge_throttles = {}
