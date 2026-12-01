@@ -66,18 +66,26 @@ def load_history():
     return hist.reset_index(drop=True)
 
 
-def weekly_series(calibration, model):
-    """Observed weekly Brent against the model's one-week-ahead price.
+def weekly_series(calibration, model, history):
+    """Every observed week, with the model's one-week-ahead price where it exists.
 
-    The model is fit before this window, so every row is a prediction of a week
-    the fit never saw — the honest picture of what the model adds over "last
-    week plus a bit". Same shape the dashboard's Brent card draws.
+    The model is fit before the calibration window, so each prediction is for a
+    week the fit never saw — the honest picture of what the model adds over "last
+    week plus a bit". Weeks outside that window are observed-only, so the
+    dashboard's Brent card can follow the replay into the pre-model years.
     """
-    return pd.DataFrame({
+    cal = pd.DataFrame({
         'week_ending': pd.to_datetime(calibration.week_or_scenario_id).dt.strftime('%Y-%m-%d'),
-        'observed': calibration.brent_weekly_avg.to_numpy(float),
         'predicted': model.predict(calibration),
-    }).round(3)
+    })
+    out = pd.DataFrame({
+        'week_ending': pd.to_datetime(history.week_or_scenario_id).dt.strftime('%Y-%m-%d'),
+        'observed': history.brent_weekly_avg.to_numpy(float),
+    })
+    out['predicted'] = np.nan
+    out = out.set_index('week_ending')
+    out.loc[cal.week_ending, 'predicted'] = cal.predicted.to_numpy(float)
+    return out.reset_index()[['week_ending', 'observed', 'predicted']].round(3)
 
 
 def main(argv=None):
@@ -85,16 +93,20 @@ def main(argv=None):
     ap.add_argument('--series-only', action='store_true',
                     help='write only the weekly observed/predicted series, leaving the scenario impacts alone')
     args = ap.parse_args(argv)
-    hist, features = build_features(load_history())
+    raw = load_history()
+    hist, features = build_features(raw)
     # Separate current-vintage fit/calibration from the frozen historical backtest.
     # Reusing a 2023 radius for a newly refitted model would not be calibration.
     calibration = hist.tail(52)
     fitting = hist.iloc[:-52]
     model = BrentRidge(features).fit(fitting)
-    series = weekly_series(calibration, model)
+    # The card follows the replay, so the export starts at the first week with both an
+    # EIA observation and a Suez share, not after the feature window drops rows.
+    series = weekly_series(calibration, model, raw)
     series.to_csv(PROCESSED / 'brent_weekly_series.csv', index=False)
     if args.series_only:
-        print(f"Saved {PROCESSED / 'brent_weekly_series.csv'}: {len(series)} out-of-sample weeks "
+        print(f"Saved {PROCESSED / 'brent_weekly_series.csv'}: {len(series)} weeks, "
+              f"{int(series.predicted.notna().sum())} out-of-sample predictions "
               f"({series.week_ending.iloc[0]} → {series.week_ending.iloc[-1]})")
         return
     residuals = np.sort(np.abs(calibration.brent_weekly_avg.to_numpy() - model.predict(calibration)))

@@ -9,7 +9,7 @@ Architecture
   Connectors are drawn as straight lines: they are port-to-junction stubs of a
   few nautical miles, so running a global sea router on them costs time and
   can produce nonsense arcs.
-* Every interaction (remove edge, model toggle, Hormuz) sets a query parameter
+* Every interaction (remove edge, model toggle, disruption mode) sets a query parameter
   and lets Streamlit rerun, so the solver state always matches the map.
 
 Run:
@@ -354,21 +354,11 @@ def load_brent_series() -> list | None:
         return None
     if not {"week_ending", "observed", "predicted"} <= set(df.columns):
         return None
-    return [[str(r.week_ending)[:10], round(float(r.observed), 2), round(float(r.predicted), 2)]
-            for r in df.itertuples()]
-
-
-@st.cache_data(show_spinner="Loading Hormuz crisis data…")
-def load_hormuz_data() -> pd.DataFrame | None:
-    path = PROCESSED_DIR / "hormuz_transfer_weekly_predictions.csv"
-    if not path.exists():
-        return None
-    try:
-        df = pd.read_csv(path)
-        df["week_ending"] = pd.to_datetime(df["week_ending"])
-        return df
-    except Exception:
-        return None
+    rows = []
+    for r in df.itertuples():
+        pred = None if pd.isna(r.predicted) else round(float(r.predicted), 2)
+        rows.append([str(r.week_ending)[:10], round(float(r.observed), 2), pred])
+    return rows
 
 
 @st.cache_data(show_spinner="Loading replay frames…")
@@ -396,6 +386,10 @@ SCENARIO_ANCHOR_DATES = {
     "ever_given_2021":     "2021-03-26",   # Suez at 0.46 of its mean — the blockage week
     "red_sea_2024":        "2024-01-26",   # 19.2 % Suez share, the trough already quoted
     "panama_drought_2023": "2023-11-10",   # 0.71 of its mean, against 24/36 = 0.67
+    # Not a preset: the first measured week of the 2026 Hormuz crisis, when transits
+    # fall from 44 to 3 a week. The chip seeks history here instead of switching on a
+    # separate transfer mode.
+    "hormuz_2026":         "2026-03-13",
 }
 
 # The window ``build_weekly_replay.py`` measures its throttles against. The continuous
@@ -875,14 +869,46 @@ def init_state(params: dict) -> None:
         # Per-edge throttle overrides from the globe popup, keyed by edge_id.
         "edge_throttles": {},
         "model_mode":    "flow",
-        "hormuz_mode":   False,
         "scenario":      "2023–24 Red Sea / Houthi Crisis",
+        # Which input the flow model solves: the calibrated presets, or the reader's own
+        # chokepoint throttles on the all-open baseline.
+        "sim_mode":      "presets",
+        "custom_throttles": {key: 1.0 for key, _ in CHOKEPOINTS},
         # Calibrated values from config/flow_params.json, not ad-hoc defaults.
         "alpha":         float(params.get("alpha", 0.12)),
         "beta":          float(params.get("beta", 3.0)),
     }.items():
         if k not in st.session_state:
             st.session_state[k] = v
+
+
+def parse_chokepoint_throttles(raw: str) -> dict[str, float]:
+    """``suez:0.5,ormuz:0`` → a full throttle map; gates not listed stay open."""
+    out = {key: 1.0 for key, _ in CHOKEPOINTS}
+    for part in raw.split(","):
+        key, _, value = part.partition(":")
+        if key in out:
+            try:
+                out[key] = min(max(float(value), 0.0), 1.0)
+            except ValueError:
+                continue
+    return out
+
+
+def custom_controls_html(values: dict[str, float]) -> str:
+    """One slider per gate for the globe's custom-disruption panel."""
+    rows = []
+    for key, label in CHOKEPOINTS:
+        pct = int(round(min(max(float(values.get(key, 1.0)), 0.0), 1.0) * 100))
+        rows.append(
+            f'<div class="bv-cust-row">'
+            f'<div class="bv-cust-head"><span>{label}</span>'
+            f'<b class="bv-cust-val" id="bv-cust-v-{key}">{pct}%</b></div>'
+            f'<input type="range" min="0" max="100" step="5" value="{pct}" '
+            f'data-key="{key}" aria-label="{label} throughput" '
+            f'oninput="bvCustomInput(this)"></div>'
+        )
+    return "".join(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -899,41 +925,49 @@ def scenario_changed() -> None:
     st.session_state.replay_seek = SCENARIO_LABEL_MAP.get(st.session_state.scenario, "baseline")
 
 
-def render_sidebar(params: dict) -> dict:
+def render_sidebar(params: dict, sim_mode: str) -> dict:
     presets = preset_throttles(params)
     with st.sidebar:
         st.markdown("### ⚓ Blue Vector Controls")
         st.caption("Fine-grained controls — the globe overlays are interactive too.")
 
-        # Keyed so the globe's scenario button can move it: a query-param action
-        # writes st.session_state.scenario, and a keyless widget would restore
-        # its own remembered value and discard that write.
-        scenario = st.selectbox(
-            "Scenario", list(presets.keys()), key="scenario",
-            on_change=scenario_changed,
-        )
+        if sim_mode == "custom":
+            st.caption(
+                "Custom disruption mode — set the chokepoint throttles in the globe's "
+                "left panel, then press **Solve disruption**. Demand is the annual "
+                "Comtrade matrix, so this is one static solve, not a week of history."
+            )
+            # The GNN imitates the calibrated scenarios; there is nothing to imitate here.
+            st.radio(
+                "Model", ["flow", "gnn"],
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
+                horizontal=True, key="model_mode", disabled=True,
+            )
+        else:
+            # Keyed so the globe's scenario button can move it: a query-param action
+            # writes st.session_state.scenario, and a keyless widget would restore
+            # its own remembered value and discard that write.
+            scenario = st.selectbox(
+                "Scenario", list(presets.keys()), key="scenario",
+                on_change=scenario_changed,
+            )
 
-        # Both widgets carry their session-state key: the globe's own toggles write
-        # st.session_state.model_mode / hormuz_mode and rerun, and a keyless widget
-        # would restore its remembered value and overwrite that write.
-        st.radio(
-            "Model", ["flow", "gnn"],
-            format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
-            horizontal=True, key="model_mode",
-        )
-
-        st.toggle(
-            "🛢 Hormuz Crisis Mode",
-            help="Weekly Hormuz transfer predictions. Disabled until "
-                 "data/processed/hormuz_transfer_weekly_predictions.csv exists.",
-            disabled=load_hormuz_data() is None, key="hormuz_mode",
-        )
+            # Keyed for the same reason: the globe's own model toggle writes
+            # st.session_state.model_mode and a keyless widget would overwrite it.
+            st.radio(
+                "Model", ["flow", "gnn"],
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
+                horizontal=True, key="model_mode",
+            )
 
         st.markdown("#### BPR Parameters")
         st.session_state.alpha = st.slider(
             "Alpha", 0.05, 0.35, float(st.session_state.alpha), 0.01)
         st.session_state.beta = st.slider(
             "Beta",  2.0,  5.0,  float(st.session_state.beta),  0.1)
+
+        if sim_mode == "custom":
+            return {}
 
         st.markdown("#### Chokepoint Throttles")
         throttles: dict = dict(presets.get(scenario, {}))
@@ -993,17 +1027,20 @@ def main() -> None:
     if action:
         # The reload that carries the action also starts a fresh Streamlit
         # session, so the globe sends the rest of its state (scenario, model,
-        # Hormuz mode, throttles) with the action and it is restored here first.
+        # input mode, throttles) with the action and it is restored here first.
+        carried_ui = qp.get("bv_ui_mode", "")
+        if carried_ui in ("presets", "custom"):
+            st.session_state.sim_mode = carried_ui
+        carried_custom = qp.get("bv_custom", "")
+        if carried_custom:
+            st.session_state.custom_throttles = parse_chokepoint_throttles(carried_custom)
+
         carried_scenario = KEY_TO_LABEL.get(qp.get("bv_scenario", ""))
         if carried_scenario:
             st.session_state.scenario = carried_scenario
         carried_model = qp.get("bv_model", "")
         if carried_model in ("flow", "gnn"):
             st.session_state.model_mode = carried_model
-        carried_hormuz = qp.get("bv_hormuz", "")
-        if carried_hormuz in ("on", "off"):
-            st.session_state.hormuz_mode = (carried_hormuz == "on")
-
         # Switching scenario restarts from that scenario's calibrated presets, so
         # the previous scenario's throttle values must not follow it.
         switch_scenario = action == "set_scenario" and value in KEY_TO_LABEL
@@ -1012,7 +1049,9 @@ def main() -> None:
             # The reload should land on the week that scenario is calibrated to.
             st.session_state.replay_seek = value
         st.session_state.edge_throttles = {}
-        if not switch_scenario:
+        # Preset slider state only: in custom mode bv_throttles carries the custom solve,
+        # which must not leak back into the preset sliders.
+        if not switch_scenario and st.session_state.sim_mode == "presets":
             for part in qp.get("bv_throttles", "").split(","):
                 key, _, raw = part.partition(":")
                 try:
@@ -1024,6 +1063,15 @@ def main() -> None:
                     st.session_state[f"th_{st.session_state.scenario}_{key}"] = frac
                 elif key:
                     st.session_state.edge_throttles[key] = frac
+        if action == "set_ui_mode" and value in ("presets", "custom"):
+            st.session_state.sim_mode = value
+            if value == "custom":
+                # No GNN prediction exists for a disruption the reader invented.
+                st.session_state.model_mode = "flow"
+        elif action == "apply_custom":
+            st.session_state.custom_throttles = parse_chokepoint_throttles(value)
+            st.session_state.sim_mode = "custom"
+            st.session_state.model_mode = "flow"
         if action == "set_throttle" and value:
             try:
                 frac = float(qp.get("bv_throttle", "1") or 1.0)
@@ -1042,14 +1090,20 @@ def main() -> None:
     # Load network
     nodes, edges = load_network()
 
-    throttles = render_sidebar(params)
+    sim_mode = st.session_state.sim_mode
+    throttles = render_sidebar(params, sim_mode)
     # A preset picked since the last run parks the player on its own week; the flag is
     # consumed here so an unrelated rerun does not pull the scrubber back.
     replay_seek = st.session_state.pop("replay_seek", "")
+    # A custom disruption replaces every preset with the panel's own gate throttles; with
+    # none set it is the all-open baseline.
+    if sim_mode == "custom":
+        throttles = dict(st.session_state.custom_throttles)
     # Per-edge overrides from the globe win over the scenario preset: the solver
     # checks the edge_id key before chokepoint_portid and searoute_passage.
     throttles.update(st.session_state.edge_throttles)
-    scenario_key = SCENARIO_LABEL_MAP.get(st.session_state.scenario, "baseline")
+    scenario_key = ("custom" if sim_mode == "custom"
+                    else SCENARIO_LABEL_MAP.get(st.session_state.scenario, "baseline"))
     # Edges the solver drops from the routing graph (throttle 0) — grey on the
     # map and listed in the panel, exactly like the old removed-edge list.
     closed_edges = closed_edge_ids(edges, throttles)
@@ -1075,16 +1129,17 @@ def main() -> None:
     if "edge_id" in scen_df.columns and geo_cols:
         scen_df = scen_df.merge(edges[geo_cols], on="edge_id", how="left")
 
-    # GNN predictions (only the historical scenarios are trained and exported)
+    # GNN predictions (only the calibrated scenarios are trained and exported)
+    model_mode = "flow" if sim_mode == "custom" else st.session_state.model_mode
     gnn_df: pd.DataFrame | None = None
-    if st.session_state.model_mode == "gnn":
+    if model_mode == "gnn":
         gnn_df = load_gnn_predictions(scenario_key)
         if gnn_df is not None and geo_cols and "route_segments" not in gnn_df.columns:
             gnn_df = gnn_df.merge(edges[geo_cols], on="edge_id", how="left")
 
-    use_gnn = st.session_state.model_mode == "gnn" and gnn_df is not None
-    gnn_available = load_gnn_predictions(scenario_key) is not None
-    if st.session_state.model_mode == "gnn" and not gnn_available:
+    use_gnn = model_mode == "gnn" and gnn_df is not None
+    gnn_available = sim_mode != "custom" and load_gnn_predictions(scenario_key) is not None
+    if model_mode == "gnn" and not gnn_available:
         st.sidebar.warning(
             "No GNN predictions for this scenario in data/processed — showing the flow model."
         )
@@ -1093,7 +1148,7 @@ def main() -> None:
     # would print a baseline estimate under a crisis scenario's name.
     brent_data: dict | None = None
     price_df = load_price_impacts()
-    if price_df is not None:
+    if sim_mode != "custom" and price_df is not None:
         col = next((c for c in ("week_or_scenario_id", "scenario_id")
                     if c in price_df.columns), None)
         if col is not None:
@@ -1112,41 +1167,14 @@ def main() -> None:
                     "delta_brent_mean":    _safe("delta_brent_mean"),
                 }
 
-    # Hormuz transfer predictions (GNN branch output, optional)
-    hormuz_records: list | None = None
-    hdf = load_hormuz_data()
-    has_hormuz = hdf is not None
-    if has_hormuz and st.session_state.hormuz_mode:
-        cols = [c for c in
-                ["week_ending", "actual", "prediction", "persistence"]
-                if c in hdf.columns]
-        mc  = "model" if "model" in hdf.columns else None
-        sub = hdf[hdf[mc] == "real_only"][cols].copy() if mc else hdf[cols].copy()
-        sub["week_ending"] = sub["week_ending"].astype(str)
-        hormuz_records = sub.to_dict(orient="records")
-
-    hormuz_rows_html = ""
-    if hormuz_records:
-        for rec in hormuz_records[-8:]:
-            we  = str(rec.get("week_ending", ""))[:10]
-            act = rec.get("actual",     "")
-            prd = rec.get("prediction", "")
-            try:
-                hormuz_rows_html += (
-                    f'<div class="hz-row">'
-                    f'<span class="hz-week">{we}</span>'
-                    f'<span class="hz-val">{float(act):.1f}<small> act</small></span>'
-                    f'<span class="hz-val hz-pred">{float(prd):.1f}<small> pred</small></span>'
-                    f'</div>'
-                )
-            except (TypeError, ValueError):
-                pass
-    if not hormuz_rows_html:
-        hormuz_rows_html = '<div class="bv-hint">No prediction data available.</div>'
-
     gnn_note_html = ""
     if not gnn_available:
-        if gnn_scenarios():
+        if sim_mode == "custom":
+            gnn_note_html = (
+                '<div class="bv-note">The GNN is trained on the calibrated scenarios and '
+                'has no prediction for a custom disruption — showing the flow model.</div>'
+            )
+        elif gnn_scenarios():
             gnn_note_html = (
                 '<div class="bv-note">The GNN is trained on the three historical shocks '
                 'and has no predictions for this scenario — showing the flow model.</div>'
@@ -1196,12 +1224,12 @@ def main() -> None:
         scenario_key   = scenario_key,
         view_mode      = view_mode,
         throttles      = throttles,
-        hormuz_mode    = st.session_state.hormuz_mode,
-        has_hormuz     = has_hormuz,
+        ui_mode        = sim_mode,
+        custom_throttles = dict(st.session_state.custom_throttles),
+        custom_rows_html = custom_controls_html(st.session_state.custom_throttles),
         gnn_available  = gnn_available,
         legend_html    = legend_html(),
         legend_flow_html = flow_legend_html(),
-        hormuz_rows_html = hormuz_rows_html,
         gnn_note_html  = gnn_note_html,
         density_basemap = load_density_basemap() if view_mode == "map" else "",
         replay         = replay_payload,

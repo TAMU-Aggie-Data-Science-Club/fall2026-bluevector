@@ -91,6 +91,9 @@ html, body {
   cursor: pointer; transition: all .15s; letter-spacing: .04em; font-family: inherit;
 }
 .bv-scn-btn.active { background:rgba(56,189,248,.22); border-color:rgba(56,189,248,.6); }
+/* Presets ↔ Custom input: one global switch beside the crisis chips. */
+.bv-modebar { margin-bottom: 0; flex-shrink: 0; }
+.bv-modebar button { padding: 4px 10px; font-size: 9px; }
 
 /* ── Left panel ───────────────────────────────────────────────────────────── */
 #bv-left {
@@ -153,6 +156,24 @@ html, body {
 .brent-unit  { font-size:11px; font-weight:800; color:#ca8a04; letter-spacing:0; }
 .brent-spark { display:block; margin-top:6px; overflow:visible; }
 .brent-spark text { font-family: inherit; }
+/* One week, two numbers: the observation the model is scored against sits beside it. */
+.brent-week { font-size:8.5px; font-weight:700; color:#64748b; letter-spacing:.05em;
+  text-transform:uppercase; }
+.brent-pair { display:flex; gap:6px; margin-top:3px; }
+.brent-col  { flex:1; min-width:0; }
+.brent-col-label { font-size:8px; font-weight:800; letter-spacing:.07em; color:#475569;
+  text-transform:uppercase; }
+.brent-num  { font-size:17px; font-weight:900; color:#f1f5f9; line-height:1.15;
+  font-variant-numeric:tabular-nums; }
+.brent-num.pred { color:#facc15; }
+.brent-band { font-size:9px; color:#64748b; margin-top:1px; }
+.brent-caption { font-size:8px; line-height:1.45; color:#334155; margin-top:3px; }
+.brent-next { margin-top:7px; padding-top:7px; border-top:1px solid rgba(250,204,21,.18); }
+.brent-next-head { font-size:8px; font-weight:800; letter-spacing:.06em; color:#64748b;
+  text-transform:uppercase; }
+.brent-next-value { font-size:13px; font-weight:900; color:#facc15; margin-top:1px; }
+.brent-next-value span { font-size:9px; font-weight:600; color:#64748b; }
+.brent-next-delta { font-size:9px; color:#f97316; margin-top:1px; }
 
 /* ── Popup ────────────────────────────────────────────────────────────────── */
 #bv-popup {
@@ -201,6 +222,34 @@ html, body {
 }
 .bv-thr input[type="range"]:disabled { opacity:.35; cursor:not-allowed; }
 .bv-thr-hint { font-size:9px; line-height:1.5; color:#334155; margin-top:7px; }
+/* Custom disruption: every gate starts open, and only what the reader moves is throttled. */
+.bv-cust-note { font-size:8.5px; line-height:1.45; color:#475569; margin:0 0 8px; }
+.bv-cust-row  { margin-bottom:7px; }
+.bv-cust-head { display:flex; justify-content:space-between; align-items:baseline;
+  font-size:9.5px; color:#94a3b8; margin-bottom:3px; gap:6px; }
+.bv-cust-head b { color:#38bdf8; font-size:10px; font-weight:800;
+  font-variant-numeric:tabular-nums; }
+.bv-cust-row input[type="range"] {
+  -webkit-appearance:none; appearance:none; width:100%; height:3px;
+  border-radius:2px; background:rgba(56,189,248,.25); outline:none; cursor:pointer;
+}
+.bv-cust-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none; appearance:none; width:12px; height:12px;
+  border-radius:50%; background:#38bdf8; border:none;
+  box-shadow:0 0 0 3px rgba(56,189,248,.18); cursor:pointer;
+}
+.bv-cust-row input[type="range"]::-moz-range-thumb {
+  width:12px; height:12px; border-radius:50%; background:#38bdf8; border:none; cursor:pointer;
+}
+.bv-cust-actions { display:flex; gap:6px; margin-top:9px; }
+.bv-cust-actions button {
+  flex:1; padding:6px 4px; border-radius:7px; font-size:9px; font-weight:800;
+  font-family:inherit; cursor:pointer; letter-spacing:.02em;
+}
+#bv-cust-apply { border:1px solid rgba(56,189,248,.4); background:rgba(56,189,248,.14); color:#38bdf8; }
+#bv-cust-apply:hover { background:rgba(56,189,248,.26); }
+#bv-cust-reset { border:1px solid rgba(100,116,139,.3); background:rgba(100,116,139,.08); color:#64748b; }
+#bv-cust-reset:hover { color:#e2e8f0; }
 .bv-alt {
   margin-top:9px; padding-top:9px; border-top:1px solid rgba(56,189,248,.14);
   font-size:9px; color:#475569; line-height:1.7;
@@ -216,35 +265,6 @@ html, body {
   color:#475569; font-size:16px; cursor:pointer; line-height:1; font-family:inherit;
 }
 .pop-close:hover { color:#e2e8f0; }
-
-/* ── Hormuz banner ────────────────────────────────────────────────────────── */
-#bv-hz-banner {
-  display:none; position:fixed;
-  bottom:70px; left:50%; transform:translateX(-50%);
-  background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.4);
-  border-radius:10px; padding:9px 22px; color:#ef4444;
-  font-size:11px; font-weight:800; letter-spacing:.05em; z-index:999;
-  align-items:center; gap:8px; white-space:nowrap;
-  -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
-}
-
-/* ── Hormuz crisis panel ──────────────────────────────────────────────────── */
-#bv-hz-panel {
-  display:none; position:fixed;
-  bottom:100px; right:14px; width:220px;
-  background:rgba(2,8,23,.9); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
-  border:1px solid rgba(239,68,68,.3); border-radius:14px;
-  padding:13px 14px; z-index:999; box-shadow:0 8px 32px rgba(0,0,0,.5);
-}
-#bv-hz-panel h4 {
-  font-size:10px; font-weight:900; letter-spacing:.1em;
-  text-transform:uppercase; color:#ef4444; margin:0 0 10px;
-}
-.hz-row  { display:flex; align-items:center; gap:4px; margin-bottom:5px; font-size:10px; }
-.hz-week { color:#475569; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hz-val  { color:#f1f5f9; font-weight:700; }
-.hz-val small { color:#64748b; font-weight:400; }
-.hz-pred { color:#a78bfa !important; }
 
 /* ── Legend ───────────────────────────────────────────────────────────────── */
 #bv-legend {
@@ -369,13 +389,21 @@ html, body {
 <div class="bv-panel" id="bv-topbar">
   <div class="bv-brand"><em>BLUE</em>VECTOR&nbsp;🌐</div>
   <div class="bv-sep"></div>
+  <div class="bv-toggle bv-modebar" id="bv-ui">
+    <button id="bv-ui-presets" class="active" onclick="bvSetUiMode('presets')"
+            title="Calibrated crisis scenarios and the sidebar's throttles">Presets</button>
+    <button id="bv-ui-custom" onclick="bvSetUiMode('custom')"
+            title="Your own disruptions to the all-open baseline">Custom</button>
+  </div>
+  <div class="bv-sep"></div>
   <button class="bv-scn-btn @@RED_SEA_CLS@@" id="bv-redsea-btn" onclick="bvToggleScenario('red_sea_2024')"
           title="Calibrated 2023–24 Red Sea / Houthi crisis scenario">2023–24 Red Sea Crisis</button>
   <button class="bv-scn-btn @@PANAMA_CLS@@" id="bv-panama-btn" onclick="bvToggleScenario('panama_drought_2023')"
           title="Calibrated 2023–24 Panama Canal drought scenario">2023–24 Panama Drought</button>
   <button class="bv-scn-btn @@EVER_GIVEN_CLS@@" id="bv-evergiven-btn" onclick="bvToggleScenario('ever_given_2021')"
           title="Calibrated 2021 Ever Given Suez blockage scenario">2021 Ever Given Blockage</button>
-  <button class="bv-hz-btn @@HZ_CLS@@" id="bv-hz-btn" onclick="bvToggleHormuz()" @@HZ_DISABLED@@>🛢&nbsp;Hormuz Crisis 2026</button>
+  <button class="bv-hz-btn" id="bv-hz-btn" onclick="bvSeekCrisis('hormuz_2026')"
+          title="Jump the replay to the first measured week of the 2026 Hormuz crisis">🛢&nbsp;Hormuz Crisis 2026</button>
 </div>
 
 <!-- Left panel -->
@@ -386,6 +414,15 @@ html, body {
     <button id="bv-btn-gnn"  class="@@GNN_CLS@@"  onclick="bvSetModel('gnn')" @@GNN_DISABLED@@>GNN</button>
   </div>
   @@GNN_NOTE@@
+  <div id="bv-custom" style="display:none">
+    <h3>Custom Disruption</h3>
+    <div class="bv-cust-note">Annual Comtrade demand · one static solve, no weekly replay.</div>
+    @@CUSTOM_ROWS@@
+    <div class="bv-cust-actions">
+      <button id="bv-cust-apply" onclick="bvApplyCustom()">Solve disruption</button>
+      <button id="bv-cust-reset" onclick="bvResetCustom()">All open</button>
+    </div>
+  </div>
   <h3>Congestion Scale</h3>
   <!-- Two readings of the same edges. A lane's utilisation never leaves the first band,
        so the continuous scale is what shows it moving. -->
@@ -410,15 +447,15 @@ html, body {
 
 <!-- Right panel -->
 <div class="bv-panel" id="bv-right">
-  <h2 id="bv-kpi-title">📊&nbsp; Scenario</h2>
+  <h2 id="bv-kpi-title">📊&nbsp; Model</h2>
   <div id="bv-kpis"></div>
   <!-- Both states run the flow model — only the chokepoints are measured — so the
-       toggle says which throughput it solves on, not whether a model is involved. -->
+       toggle says which input it solves on, not whether a model is involved. -->
   <div class="bv-toggle" id="bv-src">
     <button id="bv-src-hist" onclick="bvSource('hist')"
             title="Measured chokepoint throughput for a past week, solved at the Comtrade demand baseline">History</button>
-    <button id="bv-src-scen" class="active" onclick="bvSource('scen')"
-            title="Your current presets and throttles, solved on the latest measured week">Scenario</button>
+    <button id="bv-src-scen" class="active" onclick="bvSource('model')"
+            title="Your current presets or custom disruption, solved on the latest measured week">Model</button>
   </div>
   <div id="bv-src-note" class="kpi-src-note"></div>
   <div id="bv-brent"></div>
@@ -428,15 +465,6 @@ html, body {
 <div id="bv-popup">
   <button class="pop-close" onclick="bvClosePopup()">✕</button>
   <div id="bv-popup-content"></div>
-</div>
-
-<!-- Hormuz banner -->
-<div id="bv-hz-banner">🚨&nbsp; HORMUZ CRISIS MODE ACTIVE — 2026 Transfer Analysis</div>
-
-<!-- Hormuz panel -->
-<div id="bv-hz-panel">
-  <h4>🛢 Hormuz Weekly Predictions</h4>
-  @@HZ_ROWS@@
 </div>
 
 <!-- Legend -->
@@ -531,8 +559,10 @@ var bvPopupAt = { x: 0, y: 0 };
 // What the popup is showing, so a replay frame can re-render it in place.
 var bvPopupObj = null;
 var HAS_GNN   = @@HAS_GNN@@;
-var HAS_HZ    = @@HAS_HZ@@;
-var HZ_ON     = @@HZ_ON@@;
+// "presets" (the calibrated crises) or "custom" (the reader's own gate throttles).
+var UI_MODE   = "@@UI_MODE@@";
+// Every gate's custom throughput, so a reload can restore the panel's sliders.
+var CUSTOM    = @@CUSTOM_JSON@@;
 
 function bvSetEl(id, html) {
   var el = document.getElementById(id);
@@ -957,7 +987,8 @@ function bvRenderKPIs() {
   // names the week instead of calling a solved past week "live".
   var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
   bvSetEl('bv-kpi-title',
-    (f && f.label) ? '📊&nbsp; History · ' + f.label : '📊&nbsp; Scenario');
+    (f && f.label) ? '📊&nbsp; History · ' + f.label
+                   : (UI_MODE === 'custom' ? '📊&nbsp; Custom' : '📊&nbsp; Model'));
   bvSetEl('bv-kpis',
     '<div class="kpi"><div class="kpi-label">Chokepoint Crossings</div>' +
     '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
@@ -998,13 +1029,26 @@ function bvSyncSource() {
   var note = document.getElementById('bv-src-note');
   if (note) note.textContent = bvRp.on
     ? 'Measured chokepoint throughput · demand at the Comtrade baseline'
-    : 'Current presets & throttles · solved on the latest measured week';
+    : (UI_MODE === 'custom'
+        ? 'Custom disruption · one static solve on annual Comtrade demand'
+        : 'Current presets & throttles · solved on the latest measured week');
+  bvSyncMode();
+}
+
+// The Presets/Custom switch owns the left panel's sliders; the right panel only names
+// the input it solved.
+function bvSyncMode() {
+  var p = document.getElementById('bv-ui-presets'), c = document.getElementById('bv-ui-custom');
+  if (p) p.className = UI_MODE === 'presets' ? 'active' : '';
+  if (c) c.className = UI_MODE === 'custom' ? 'active' : '';
+  var panel = document.getElementById('bv-custom');
+  if (panel) panel.style.display = UI_MODE === 'custom' ? 'block' : 'none';
 }
 
 // History opens on the newest measured week, so crossing over changes one week, not seven
 // years. From there the scrubber is the control: every frame it lands on is a measured week.
 function bvSource(mode) {
-  if (mode === 'scen') {
+  if (mode === 'model') {
     if (bvRp.on) bvReplayLive();
     return;
   }
@@ -1015,78 +1059,126 @@ function bvSource(mode) {
 }
 
 // ── Brent ────────────────────────────────────────────────────────────────────
-function bvRenderBrent() {
-  if (!BRENT || BRENT.pred_brent_mean == null) {
-    bvSetEl('bv-brent', '<h3>Brent Price</h3>' +
-      '<div class="bv-hint">No price estimate saved for this scenario.</div>');
-    return;
+// The card reads one week: the replay frame on screen, or the latest measured week when
+// the panel shows the model. Actual and the model's one-week-ahead price sit side by side,
+// because a prediction with no observation beside it is not a check on anything.
+function bvBrentWeek() {
+  if (bvRp.on) {
+    var f = bvFrameFor(bvRp.mode, bvRp.i);
+    if (f && f.label) return f.label;
   }
-  var mean = parseFloat(BRENT.pred_brent_mean).toFixed(1);
-  var lo   = parseFloat(BRENT.pred_brent_lower_90).toFixed(1);
-  var hi   = parseFloat(BRENT.pred_brent_upper_90).toFixed(1);
-  var d    = BRENT.delta_brent_mean;
-  var ds   = (d !== null && d !== undefined)
-    ? (d >= 0 ? '+' : '') + parseFloat(d).toFixed(1) : null;
-  var last = (BRENT_SERIES && BRENT_SERIES.length)
-    ? BRENT_SERIES[BRENT_SERIES.length - 1] : null;
-  // The estimate is one week past the last measured week, so that is the week it is for.
-  var ahead = '—';
-  if (last) {
-    var dt = new Date(last[0] + 'T00:00:00Z');
-    dt.setUTCDate(dt.getUTCDate() + 7);
-    ahead = dt.toISOString().slice(0, 10);
-  }
-  bvSetEl('bv-brent', '<h3>Brent Price</h3><div class="brent-box">' +
-    '<div class="brent-label">Model · wk ending ' + ahead + '</div>' +
-    '<div class="brent-value">$' + mean + '<span class="brent-unit"> /bbl</span></div>' +
-    (last ? '<div class="brent-ci">last observed ' + last[0] +
-      ' <b style="color:#e2e8f0">$' + parseFloat(last[1]).toFixed(2) + '</b></div>' : '') +
-    '<div class="brent-ci">90% band $' + lo + ' – $' + hi + '</div>' +
-    (ds ? '<div class="brent-ci" style="color:#f97316;margin-top:3px">Δ baseline: ' + ds + ' $/bbl</div>' : '') +
-    bvBrentChart(BRENT_SERIES, parseFloat(BRENT.pred_brent_mean)) +
-    '<div class="brent-ci" style="color:#334155;font-size:8.5px;margin-top:3px">' +
-      'EIA weekly Brent (blue) vs model one week ahead (amber)</div>' +
-    '<div class="brent-ci" style="color:#334155;font-size:8.5px">' +
-      'Ridge on lagged price + Suez share · conditional assoc.</div>' +
-    '</div>');
+  return (BRENT_SERIES && BRENT_SERIES.length)
+    ? BRENT_SERIES[BRENT_SERIES.length - 1][0] : null;
 }
 
-// 52 weeks of observed against predicted, plus the scenario's next-week point. Hand-drawn
-// because the panel is 220 px wide and a chart library would cost more than the points do.
-function bvBrentChart(series, next) {
-  if (!series || series.length < 4) return '';
-  var pts = series.slice(-52), n = pts.length;
+function bvBrentRow(week) {
+  if (!BRENT_SERIES || !BRENT_SERIES.length) return null;
+  // The EIA/PortWatch intersection starts later than the replay: do not lend the first
+  // observed week's price to an earlier frame.
+  if (week < BRENT_SERIES[0][0]) return null;
+  var idx = 0;
+  for (var i = 0; i < BRENT_SERIES.length; i++) {
+    if (BRENT_SERIES[i][0] <= week) idx = i; else break;
+  }
+  return { i: idx, row: BRENT_SERIES[idx] };
+}
+
+function bvRenderBrent() {
+  var week = bvBrentWeek();
+  var hit = week ? bvBrentRow(week) : null;
+  if (!hit) {
+    bvSetEl('bv-brent', '<h3>Brent Price</h3><div class="bv-hint">' +
+      (BRENT_SERIES && BRENT_SERIES.length
+        ? 'No EIA weekly price for this replay week.'
+        : 'Weekly Brent series is not in data/processed.') + '</div>');
+    return;
+  }
+  var row = hit.row;
+  var obs = parseFloat(row[1]);
+  var pred = (row[2] === null || row[2] === undefined) ? null : parseFloat(row[2]);
+  var nPred = 0, sumErr = 0;
+  BRENT_SERIES.forEach(function (r) {
+    if (r[2] === null || r[2] === undefined) return;
+    sumErr += Math.abs(parseFloat(r[2]) - parseFloat(r[1]));
+    nPred += 1;
+  });
+  var mae = nPred ? (sumErr / nPred).toFixed(2) : null;
+
+  var html = '<h3>Brent Price</h3><div class="brent-box">' +
+    '<div class="brent-week">Week ending ' + row[0] + '</div>' +
+    '<div class="brent-pair">' +
+      '<div class="brent-col"><div class="brent-col-label">Actual</div>' +
+        '<div class="brent-num">$' + obs.toFixed(2) + '</div></div>' +
+      '<div class="brent-col"><div class="brent-col-label">Predicted</div>' +
+        '<div class="brent-num pred">' +
+          (pred === null ? '—' : '$' + pred.toFixed(2)) + '</div></div>' +
+    '</div>' +
+    (pred === null
+      ? '<div class="brent-band">Model prediction starts 2025-11-07</div>'
+      : (mae ? '<div class="brent-band">Mean miss $' + mae + ' over ' + nPred + ' weeks</div>' : '')) +
+    bvBrentChart(hit.i) +
+    '<div class="brent-caption">EIA weekly Brent vs model one week ahead · Ridge on lagged price + Suez share</div>';
+
+  if (!bvRp.on && UI_MODE !== 'custom' && BRENT && BRENT.pred_brent_mean != null) {
+    var last = BRENT_SERIES[BRENT_SERIES.length - 1];
+    var dt = new Date(last[0] + 'T00:00:00Z');
+    dt.setUTCDate(dt.getUTCDate() + 7);
+    var ahead = dt.toISOString().slice(0, 10);
+    var d = BRENT.delta_brent_mean;
+    var ds = (d === null || d === undefined) ? null
+      : (d >= 0 ? '+' : '') + parseFloat(d).toFixed(1);
+    html += '<div class="brent-next">' +
+      '<div class="brent-next-head">Scenario · week ending ' + ahead + '</div>' +
+      '<div class="brent-next-value">$' + parseFloat(BRENT.pred_brent_mean).toFixed(1) +
+        '<span> 90% $' + parseFloat(BRENT.pred_brent_lower_90).toFixed(1) +
+        ' – $' + parseFloat(BRENT.pred_brent_upper_90).toFixed(1) + '</span></div>' +
+      (ds ? '<div class="brent-next-delta">Δ baseline ' + ds + ' $/bbl</div>' : '') +
+      '</div>';
+  }
+  bvSetEl('bv-brent', html + '</div>');
+}
+
+// 52 weeks ending at the selected week. Hand-drawn: the panel is 190 px wide and a chart
+// library would cost more than the points do.
+function bvBrentChart(endIdx) {
+  if (!BRENT_SERIES || !BRENT_SERIES.length) return '';
+  var start = Math.max(0, endIdx - 51), n = endIdx - start + 1;
+  if (n < 4) return '';
+  var pts = BRENT_SERIES.slice(start, endIdx + 1);
   var W = 196, H = 60, L = 1, R = 6, T = 6, B = 11;
   var vals = [];
-  for (var i = 0; i < n; i++) { vals.push(pts[i][1], pts[i][2]); }
-  var fcast = (next != null && isFinite(next)) ? next : null;
-  if (fcast !== null) vals.push(fcast);
+  pts.forEach(function (r) {
+    if (isFinite(r[1])) vals.push(parseFloat(r[1]));
+    if (r[2] !== null && r[2] !== undefined && isFinite(r[2])) vals.push(parseFloat(r[2]));
+  });
+  if (vals.length < 2) return '';
   var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
   var pad = Math.max((hi - lo) * .1, .4); lo -= pad; hi += pad;
   var X = function (i) { return L + (W - L - R) * i / Math.max(n - 1, 1); };
   var Y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
   var path = function (k) {
-    var s = '';
+    var s = '', pen = false;
     for (var i = 0; i < n; i++) {
-      s += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(pts[i][k]).toFixed(1);
+      var v = pts[i][k];
+      if (v === null || v === undefined || !isFinite(v)) { pen = false; continue; }
+      s += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(parseFloat(v)).toFixed(1);
+      pen = true;
     }
     return s;
   };
-  var lastY = Y(pts[n - 1][2]);
-  var seg = '';
-  if (fcast !== null) {
-    seg = '<path d="M' + X(n - 1).toFixed(1) + ' ' + lastY.toFixed(1) +
-          'L' + (W - R).toFixed(1) + ' ' + Y(fcast).toFixed(1) +
-          '" fill="none" stroke="#facc15" stroke-width="1" stroke-dasharray="2 2"/>' +
-          '<circle cx="' + (W - R).toFixed(1) + '" cy="' + Y(fcast).toFixed(1) +
-          '" r="2.4" fill="#facc15"/>';
-  }
+  var last = n - 1;
+  var dot = function (k, color) {
+    var v = pts[last][k];
+    if (v === null || v === undefined || !isFinite(v)) return '';
+    return '<circle cx="' + X(last).toFixed(1) + '" cy="' + Y(parseFloat(v)).toFixed(1) +
+           '" r="2.4" fill="' + color + '"/>';
+  };
   return '<svg class="brent-spark" viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" ' +
-    'role="img" aria-label="Weekly Brent: observed and model one week ahead">' +
+    'role="img" aria-label="Weekly Brent: actual against the model one week ahead">' +
     '<path d="' + path(1) + '" fill="none" stroke="#60a5fa" stroke-width="1.5" opacity=".8"/>' +
     '<path d="' + path(2) + '" fill="none" stroke="#facc15" stroke-width="1.2" ' +
       'stroke-dasharray="3 2" opacity=".85"/>' +
-    seg +
+    dot(1, '#60a5fa') + dot(2, '#facc15') +
     '<text x="0" y="' + (H - 1) + '" fill="#334155" font-size="7">' + pts[0][0] + '</text>' +
     '<text x="' + (W - R) + '" y="' + (H - 1) + '" fill="#334155" font-size="7" ' +
       'text-anchor="end">' + pts[n - 1][0] + '</text>' +
@@ -1108,16 +1200,6 @@ function bvRenderRemoved() {
     }).join('');
     if (btn) btn.style.display = 'block';
   }
-}
-
-// ── Hormuz UI ────────────────────────────────────────────────────────────────
-function bvApplyHormuzUI() {
-  var btn = document.getElementById('bv-hz-btn');
-  if (btn) btn.className = 'bv-hz-btn' + (HZ_ON ? ' active' : '');
-  var banner = document.getElementById('bv-hz-banner');
-  if (banner) banner.style.display = HZ_ON ? 'flex' : 'none';
-  var panel = document.getElementById('bv-hz-panel');
-  if (panel) panel.style.display = HZ_ON ? 'block' : 'none';
 }
 
 // ── Popup ────────────────────────────────────────────────────────────────────
@@ -1284,7 +1366,11 @@ function bvNavigate(params, keepThrottles) {
   // model press would reset the scenario and the edge throttles).
   url.searchParams.set('bv_scenario', SCENARIO);
   url.searchParams.set('bv_model', MODEL);
-  url.searchParams.set('bv_hormuz', HZ_ON ? 'on' : 'off');
+  url.searchParams.set('bv_ui_mode', UI_MODE);
+  var custom = Object.keys(CUSTOM).map(function (k) {
+    return k + ':' + Number(CUSTOM[k]).toFixed(2);
+  });
+  if (custom.length) url.searchParams.set('bv_custom', custom.join(','));
   if (keepThrottles !== false) {
     var thr = Object.keys(THROTTLES).map(function (k) {
       return k + ':' + THROTTLES[k];
@@ -1343,11 +1429,56 @@ function bvSetModel(mode) {
   bvNavigate({ bv_action: 'set_model', bv_value: mode });
 }
 
-function bvToggleHormuz() {
-  if (!HAS_HZ) return;
-  HZ_ON = !HZ_ON;
-  bvApplyHormuzUI();
-  bvNavigate({ bv_action: 'hormuz_mode', bv_value: HZ_ON ? 'on' : 'off' });
+function bvSeekCrisis(key) {
+  // A measured crisis, not a scenario: move the player to its first measured week and
+  // leave the model input (preset or custom) untouched.
+  if (!REPLAY || !REPLAY.weekly) return;
+  bvSeekScenario(key);
+}
+
+// ── Presets / custom disruption ──────────────────────────────────────────────
+function bvSetUiMode(mode) {
+  if (mode === UI_MODE || (mode !== 'presets' && mode !== 'custom')) return;
+  UI_MODE = mode;
+  bvSyncMode();
+  // Custom solving replaces every preset, so the preset throttles must not ride along.
+  bvNavigate({ bv_action: 'set_ui_mode', bv_value: mode }, false);
+}
+
+function bvCustomInput(el) {
+  var row = el.closest ? el.closest('.bv-cust-row') : null;
+  var out = row ? row.querySelector('.bv-cust-val') : null;
+  if (out) out.textContent = el.value + '%';
+}
+
+function bvCustomValues() {
+  var out = {};
+  var inputs = document.querySelectorAll('#bv-custom input[type="range"]');
+  for (var i = 0; i < inputs.length; i++) {
+    out[inputs[i].getAttribute('data-key')] = Math.round(Number(inputs[i].value)) / 100;
+  }
+  return out;
+}
+
+function bvCustomSerialized() {
+  return Object.keys(CUSTOM).map(function (k) {
+    return k + ':' + Number(CUSTOM[k]).toFixed(2);
+  }).join(',');
+}
+
+function bvApplyCustom() {
+  CUSTOM = bvCustomValues();
+  bvNavigate({ bv_action: 'apply_custom', bv_value: bvCustomSerialized() }, false);
+}
+
+function bvResetCustom() {
+  var inputs = document.querySelectorAll('#bv-custom input[type="range"]');
+  for (var i = 0; i < inputs.length; i++) {
+    inputs[i].value = 100;
+    bvCustomInput(inputs[i]);
+    CUSTOM[inputs[i].getAttribute('data-key')] = 1.0;
+  }
+  bvNavigate({ bv_action: 'apply_custom', bv_value: bvCustomSerialized() }, false);
 }
 
 function bvToggleScenario(key) {
@@ -1380,7 +1511,8 @@ var BV_FLOW_STOPS = [
 var BV_CHIP_IDS = {
   red_sea_2024:        'bv-redsea-btn',
   panama_drought_2023: 'bv-panama-btn',
-  ever_given_2021:     'bv-evergiven-btn'
+  ever_given_2021:     'bv-evergiven-btn',
+  hormuz_2026:         'bv-hz-btn'
 };
 // The classes the page's own scenario gave each chip; History lends them to the frame it
 // is drawing and hands them back when the panel returns to the Scenario solve.
@@ -1464,9 +1596,8 @@ function bvSyncChips() {
   Object.keys(BV_CHIP_IDS).forEach(function (k) {
     var el = document.getElementById(BV_CHIP_IDS[k]);
     if (!el) return;
-    el.className = bvRp.on
-      ? 'bv-scn-btn' + (k === lit ? ' active' : '')
-      : (BV_CHIP_BASE[k] || 'bv-scn-btn');
+    var base = BV_CHIP_BASE[k] || 'bv-scn-btn';
+    el.className = base + (bvRp.on && k === lit ? ' active' : '');
   });
 }
 
@@ -1613,7 +1744,6 @@ function bvInitReplay() {
 // ── Init ─────────────────────────────────────────────────────────────────────
 bvRenderKPIs();
 bvRenderRemoved();
-bvApplyHormuzUI();
 bvSyncLegend();
 
 // Everything that reads the frames: the player, and the week a preset click asked for.
@@ -1674,12 +1804,12 @@ def render_globe_html(
     scenario_key: str,
     view_mode: str = "globe",
     throttles: dict[str, float],
-    hormuz_mode: bool,
-    has_hormuz: bool,
+    ui_mode: str,
+    custom_throttles: dict[str, float],
+    custom_rows_html: str,
     gnn_available: bool,
     legend_html: str,
     legend_flow_html: str,
-    hormuz_rows_html: str,
     gnn_note_html: str,
     density_basemap: str = "",
     replay: dict | None = None,
@@ -1706,18 +1836,16 @@ def render_globe_html(
         "@@PANAMA_CLS@@": "active" if scenario_key == "panama_drought_2023" else "",
         "@@EVER_GIVEN_CLS@@": "active" if scenario_key == "ever_given_2021" else "",
         "@@HAS_GNN@@": "true" if gnn_available else "false",
-        "@@HAS_HZ@@": "true" if has_hormuz else "false",
-        "@@HZ_ON@@": "true" if (hormuz_mode and has_hormuz) else "false",
+        "@@UI_MODE@@": ui_mode,
+        "@@CUSTOM_JSON@@": json.dumps({k: round(float(v), 2) for k, v in custom_throttles.items()}),
+        "@@CUSTOM_ROWS@@": custom_rows_html,
         "@@FLOW_CLS@@": "active" if model_mode == "flow" else "",
         "@@GNN_CLS@@": "active-gnn" if model_mode == "gnn" else "",
-        "@@HZ_CLS@@": "active" if (hormuz_mode and has_hormuz) else "",
-        "@@HZ_DISABLED@@": "" if has_hormuz else 'disabled title="Weekly Hormuz transfer predictions are not in data/processed"',
-        "@@GNN_DISABLED@@": "" if gnn_available else 'disabled title="No GNN predictions on disk"',
+        "@@GNN_DISABLED@@": "" if gnn_available else 'disabled title="No GNN prediction for this input — see the note"',
         "@@GNN_NOTE@@": gnn_note_html,
         "@@DENSITY_IMAGE@@": density_basemap,
         "@@LEGEND@@": legend_html,
         "@@LEGEND_FLOW@@": legend_flow_html,
-        "@@HZ_ROWS@@": hormuz_rows_html,
         "@@REPLAY@@": "{}" if replay_url else json.dumps(replay or {}),
         "@@REPLAY_URL@@": json.dumps(replay_url or ""),
         "@@REPLAY_SEEK@@": json.dumps(replay_seek or ""),
