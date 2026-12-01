@@ -38,7 +38,7 @@ snaps each end to its own sea network, so small length differences are expected;
 SNAP_WARN_NM are WARNs, not FAILs. "Practical" alternatives are not scored: a path that exists but
 is far longer than the direct route (e.g. around the Cape) still counts as an alternative.
 
-Findings (51 junctions, 86 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
+Findings (56 junctions, 98 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
   - PASS  all integrity checks (1): unique IDs, endpoints resolve, no self-loops or duplicate
           pairs, positive lengths, coordinates match junctions.csv.
   - PASS  connectivity (2): the junction graph is a single component.
@@ -55,7 +55,7 @@ Findings (51 junctions, 86 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Africa 12,449 vs 409; Panama 10,791 vs 154; Chile 10,597 vs 348) and modest in SE
           Asia (Malacca 1,917 vs 698; Sunda 2,286 vs 330). Every group holds >= 2 passages:
           asia_europe, atlantic_pacific, indian_pacific.
-  - PASS  edge lengths (5a): 86 of 86 within 5% of a fresh searoute.
+  - PASS  edge lengths (5a): 98 of 98 within 5% of a fresh searoute.
   - WARN  junction-to-junction paths (5b): 24 junction pairs, drawn at random each run, so the set
           moves between runs. Every sampled pair lands within 1.15x except the ones listed in
           KNOWN_WIDE_PAIRS, and each of those compares the graph against a direct searoute across
@@ -64,9 +64,11 @@ Findings (51 junctions, 86 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Ocean (20% support, density 8) -- while the graph runs the Brazil, Cape, Indian-mid,
           Sunda and Malacca corridors, whose every leg sits on a track. Each pair, its ratio and
           its measured reason are printed in the check detail, so a detour anywhere else fails.
+          The table is matched as an unordered pair: the sampler draws pairs in either order and
+          an entry used to fail whenever it came back reversed.
   - PASS  all junctions in water (6).
   - PASS  full graph (7): 100/100 ports have connectors (199 connectors, max 3 per port, 0
-          automatic connectors crossing a chokepoint), edge_ids unique, 151 nodes / 285 edges
+          automatic connectors crossing a chokepoint), edge_ids unique, 156 nodes / 297 edges
           all in one component.
   - WARN  large snaps on some chokepoint edges (E004, E007, E014, E493, E030, E033, E034,
           E035). Accepted: searoute has few network points in open ocean.
@@ -148,6 +150,13 @@ KNOWN_WIDE_PAIRS = {
     ("J_java_sea", "J_magellan_atlantic"): (
         "direct is an 8,614 nm chord across the Indian and South Atlantic (mean density 2.0, "
         "5.7% within 150 km of a bright track); the graph runs Cape, Brazil and Magellan"),
+    ("J_java_sea", "J_makassar"): (
+        "direct is 806 nm across the eastern Java Sea at mean density 17.3; the graph takes "
+        "the lit Lombok chain (Java Sea east 36, Lombok 56, Makassar 56) and is 1,272 nm"),
+    ("J_cape_atlantic", "J_gulf_of_mexico"): (
+        "direct is a 6,960 nm open-Atlantic chord (mean density 59.6, 58% within 150 km of a "
+        "bright track) that skips the Brazil corridor; the graph follows the northeast coast "
+        "at 41-73 density"),
     ("J_magellan_pacific", "J_sunda_indian"): (
         "direct is an 8,637 nm westabout crossing of the South Pacific (mean density 29.2, but "
         "no corridor anywhere between 160W and 160E, where Magellan-NZ measured 2.1); the graph "
@@ -282,12 +291,15 @@ for _ in range(min(N_SAMPLE_PAIRS, len(jl) // 2)):
 # A pair whose direct searoute cuts through water with no observed traffic is not a fair
 # baseline: the graph follows the coast while searoute runs offshore. Those pairs are
 # reported with the measured ratio as WARNs, never dropped, so a real detour still fails.
-hard = [x for x in bad_r if (x[0], x[1]) not in KNOWN_WIDE_PAIRS]
-wide = [x for x in bad_r if (x[0], x[1]) in KNOWN_WIDE_PAIRS]
+# The sample draws an unordered pair, so the baseline table is matched as a frozenset:
+# a documented pair used to fail whenever the sampler happened to return it reversed.
+WIDE_BY_PAIR = {frozenset(pair): reason for pair, reason in KNOWN_WIDE_PAIRS.items()}
+hard = [x for x in bad_r if frozenset((x[0], x[1])) not in WIDE_BY_PAIR]
+wide = [x for x in bad_r if frozenset((x[0], x[1])) in WIDE_BY_PAIR]
 detail = f"outliers: {hard[:8]}"
 if wide:
     detail += "; empty-ocean baselines: " + ", ".join(
-        f"{a}->{b} {r}x ({KNOWN_WIDE_PAIRS[(a, b)]})" for a, b, r in wide)
+        f"{a}->{b} {r}x ({WIDE_BY_PAIR[frozenset((a, b))]})" for a, b, r in wide)
 record(f"junction-to-junction paths within {PATH_MAX_RATIO}x of searoute ({n_ok} pairs)",
        not hard and not wide, detail, warn=bool(wide) and not hard)
 
