@@ -24,11 +24,11 @@ sunda: alternative exists,PASS,detour 2286 nm vs 330 nm direct
 group asia_europe: >= 2 passages,PASS,"passages: ['babalmandab', 'south_africa', 'suez']"
 group atlantic_pacific: >= 2 passages,PASS,"passages: ['chili', 'panama']"
 group indian_pacific: >= 2 passages,PASS,"passages: ['malacca', 'sunda']"
-edge length within 5% of searoute (78 edges),PASS,"(edge, ours, searoute): []"
-junction-to-junction paths within 1.15x of searoute (24 pairs),WARN,"outliers: []; empty-ocean baselines: J_argentina_basin->J_east_asia 1.16x (direct cuts the corner off the Brazil and Cape corridors (39.4% support, mean density 30.5); the graph runs Brazil, the Cape, Indian mid and Malacca, every leg on a track), J_sri_lanka->J_magellan_atlantic 1.3x (direct crosses the empty South Atlantic and Indian at two points (34.4% support, mean density 7.4); the graph follows the Cape-Brazil-Magellan corridor), J_new_zealand->J_cape_indian 1.39x (direct crosses the empty southern Indian Ocean (19.6% support, mean density 8.1); the graph goes via the Tasman, Sunda and Indian mid)"
+edge length within 5% of searoute (86 edges),PASS,"(edge, ours, searoute): []"
+junction-to-junction paths within 1.15x of searoute (25 pairs),WARN,"outliers: []; empty-ocean baselines: J_sunda_indian->J_argentina_basin 1.19x (direct is an 8,463 nm chord across the central Indian and South Atlantic (mean density 0.9, 4.9% of it within 150 km of a bright track); the graph runs Indian mid, the Cape and the Brazil coast), J_magellan_pacific->J_sunda_indian 1.37x (direct is an 8,637 nm westabout crossing of the South Pacific (mean density 29.2, but no corridor anywhere between 160W and 160E, where Magellan-NZ measured 2.1); the graph goes eastabout via Brazil and the Cape), J_java_sea->J_magellan_atlantic 1.38x (direct is an 8,614 nm chord across the Indian and South Atlantic (mean density 2.0, 5.7% within 150 km of a bright track); the graph runs Cape, Brazil and Magellan)"
 all junctions are in water,PASS,[]
-full graph: edge_id unique,PASS,277 edges
+full graph: edge_id unique,PASS,285 edges
 full graph: every port has >= 1 connector,PASS,100 ports; missing: []
 full graph: at most 3 connectors per port,PASS,"max 3 per port, avg 2.0"
 full graph: no automatic connector crosses a chokepoint,PASS,[]
-full graph: whole network is connected,PASS,"148 nodes, 277 edges"
+full graph: whole network is connected,PASS,"151 nodes, 285 edges"

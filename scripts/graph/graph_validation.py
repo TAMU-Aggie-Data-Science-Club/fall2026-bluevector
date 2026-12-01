@@ -38,7 +38,7 @@ snaps each end to its own sea network, so small length differences are expected;
 SNAP_WARN_NM are WARNs, not FAILs. "Practical" alternatives are not scored: a path that exists but
 is far longer than the direct route (e.g. around the Cape) still counts as an alternative.
 
-Findings (48 junctions, 78 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
+Findings (51 junctions, 86 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
   - PASS  all integrity checks (1): unique IDs, endpoints resolve, no self-loops or duplicate
           pairs, positive lengths, coordinates match junctions.csv.
   - PASS  connectivity (2): the junction graph is a single component.
@@ -55,7 +55,7 @@ Findings (48 junctions, 78 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Africa 12,449 vs 409; Panama 10,791 vs 154; Chile 10,597 vs 348) and modest in SE
           Asia (Malacca 1,917 vs 698; Sunda 2,286 vs 330). Every group holds >= 2 passages:
           asia_europe, atlantic_pacific, indian_pacific.
-  - PASS  edge lengths (5a): 78 of 78 within 5% of a fresh searoute.
+  - PASS  edge lengths (5a): 86 of 86 within 5% of a fresh searoute.
   - WARN  junction-to-junction paths (5b): 24 junction pairs, drawn at random each run, so the set
           moves between runs. Every sampled pair lands within 1.15x except the ones listed in
           KNOWN_WIDE_PAIRS, and each of those compares the graph against a direct searoute across
@@ -66,17 +66,21 @@ Findings (48 junctions, 78 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           its measured reason are printed in the check detail, so a detour anywhere else fails.
   - PASS  all junctions in water (6).
   - PASS  full graph (7): 100/100 ports have connectors (199 connectors, max 3 per port, 0
-          automatic connectors crossing a chokepoint), edge_ids unique, 148 nodes / 277 edges
+          automatic connectors crossing a chokepoint), edge_ids unique, 151 nodes / 285 edges
           all in one component.
-  - WARN  large snaps on some chokepoint edges (E004, E007, E014, E493, E029, E030, E032,
-          E033). Accepted: searoute has few network points in open ocean.
+  - WARN  large snaps on some chokepoint edges (E004, E007, E014, E493, E030, E033, E034,
+          E035). Accepted: searoute has few network points in open ocean.
 
 Waypoints are placed on observed traffic, not on symmetry. Every mid-ocean junction added for
 lane accuracy was re-measured against the density raster and dropped when the direct lane scored
 better (Central North Atlantic, North Pacific, Pacific equatorial, South Atlantic mid-basin,
 Brazil basin): a waypoint is only kept when the lane through it is denser than the direct route.
 What is left off the coasts is the Canaries approach, the Indian Ocean east of Madagascar and the
-Peru basin. The all-pairs scan is not part of the gate; run it when changing the topology.
+Peru basin. The archipelago was the opposite case: the survey lights a continuous corridor from
+Malacca through the Java Sea, Lombok, Makassar and out to East Asia (Singapore -> Java Sea east
+87, Java Sea east -> Lombok 56, Lombok -> Makassar 56, Makassar -> East Asia 108 density), so
+three junctions were added there instead of removed. The all-pairs scan is not part of the gate;
+run it when changing the topology.
 """
 
 import random
@@ -114,9 +118,9 @@ COORD_TOL = 1e-3
 # Sampled pairs whose direct searoute crosses water with no observed AIS traffic, so the
 # ratio flatters searoute rather than exposing a detour in the graph. Measured, not assumed:
 # the ratio is still reported, as a WARN.
-# Both are the same shape: searoute's direct line crosses the empty 40-50S South Atlantic and
-# the empty South Pacific off the Cape, while the graph follows the Cape-Brazil-Magellan
-# corridor and the Peru coast, whose every leg sits at 65-100% support.
+# Every entry is the same shape: searoute's direct line crosses a basin the survey does not
+# light, while the graph follows the coastal and chokepoint corridors, whose every leg sits on
+# an observed track.
 EMPTY_OCEAN = ("direct searoute crosses water with no observed traffic; "
                "the graph follows the AIS corridor")
 KNOWN_WIDE_PAIRS = {
@@ -137,6 +141,17 @@ KNOWN_WIDE_PAIRS = {
     ("J_new_zealand", "J_cape_indian"): (
         "direct crosses the empty southern Indian Ocean (19.6% support, mean density 8.1); the "
         "graph goes via the Tasman, Sunda and Indian mid"),
+    ("J_sunda_indian", "J_argentina_basin"): (
+        "direct is an 8,463 nm chord across the central Indian and South Atlantic (mean density "
+        "0.9, 4.9% of it within 150 km of a bright track); the graph runs Indian mid, the Cape "
+        "and the Brazil coast"),
+    ("J_java_sea", "J_magellan_atlantic"): (
+        "direct is an 8,614 nm chord across the Indian and South Atlantic (mean density 2.0, "
+        "5.7% within 150 km of a bright track); the graph runs Cape, Brazil and Magellan"),
+    ("J_magellan_pacific", "J_sunda_indian"): (
+        "direct is an 8,637 nm westabout crossing of the South Pacific (mean density 29.2, but "
+        "no corridor anywhere between 160W and 160E, where Magellan-NZ measured 2.1); the graph "
+        "goes eastabout via Brazil and the Cape"),
 }
 MAX_CONNECTORS = 3                      # DELIVERABLE3: each port gets up to 3 connectors
 
