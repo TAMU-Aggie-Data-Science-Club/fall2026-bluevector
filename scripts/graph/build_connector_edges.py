@@ -35,7 +35,7 @@ MAX_CONNECTORS = 3         # per port
 N_CANDIDATES = 8           # nearest junctions (great-circle) to evaluate per port
 MIN_SAVING = 0.05          # a new connector must be >=5% shorter than the via-existing-connector path
 FALLBACK_WINDOW = 0.15    # If no edges have been found for a port force nearest junction to be edge and 2nd closest if within 15% of closest edge
-MAX_CONNECTOR_NM = 1500    # sanity cap; anything longer is almost certainly a bad snap/route
+MAX_CONNECTOR_NM = 400     # connectors are local links to nearby junctions; longer trails read as stray lanes
 RESTRICTIONS = ["northwest"]   # searoute's default; keeps Arctic route out, all else open
 LENGTH_TOL = 0.005         # warn if a recomputed existing edge differs >0.5% from the file
 

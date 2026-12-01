@@ -38,7 +38,7 @@ snaps each end to its own sea network, so small length differences are expected;
 SNAP_WARN_NM are WARNs, not FAILs. "Practical" alternatives are not scored: a path that exists but
 is far longer than the direct route (e.g. around the Cape) still counts as an alternative.
 
-Findings (56 junctions, 98 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
+Findings (55 junctions, 92 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
   - PASS  all integrity checks (1): unique IDs, endpoints resolve, no self-loops or duplicate
           pairs, positive lengths, coordinates match junctions.csv.
   - PASS  connectivity (2): the junction graph is a single component.
@@ -55,7 +55,7 @@ Findings (56 junctions, 98 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Africa 12,449 vs 409; Panama 10,791 vs 154; Chile 10,597 vs 348) and modest in SE
           Asia (Malacca 1,917 vs 698; Sunda 2,286 vs 330). Every group holds >= 2 passages:
           asia_europe, atlantic_pacific, indian_pacific.
-  - PASS  edge lengths (5a): 98 of 98 within 5% of a fresh searoute.
+  - PASS  edge lengths (5a): 92 of 92 within 5% of a fresh searoute.
   - WARN  junction-to-junction paths (5b): 24 junction pairs, drawn at random each run, so the set
           moves between runs. Every sampled pair lands within 1.15x except the ones listed in
           KNOWN_WIDE_PAIRS, and each of those compares the graph against a direct searoute across
@@ -67,8 +67,8 @@ Findings (56 junctions, 98 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           The table is matched as an unordered pair: the sampler draws pairs in either order and
           an entry used to fail whenever it came back reversed.
   - PASS  all junctions in water (6).
-  - PASS  full graph (7): 100/100 ports have connectors (199 connectors, max 3 per port, 0
-          automatic connectors crossing a chokepoint), edge_ids unique, 156 nodes / 297 edges
+  - PASS  full graph (7): 100/100 ports have connectors (117 connectors, max 3 per port, 0
+          automatic connectors crossing a chokepoint), edge_ids unique, 155 nodes / 209 edges
           all in one component.
   - WARN  large snaps on some chokepoint edges (E004, E007, E014, E493, E030, E033, E034,
           E035). Accepted: searoute has few network points in open ocean.
@@ -150,6 +150,14 @@ KNOWN_WIDE_PAIRS = {
     ("J_java_sea", "J_magellan_atlantic"): (
         "direct is an 8,614 nm chord across the Indian and South Atlantic (mean density 2.0, "
         "5.7% within 150 km of a bright track); the graph runs Cape, Brazil and Magellan"),
+    ("J_new_zealand", "J_singapore_strait"): (
+        "direct is 4,843 nm at mean density 42.3 (70% within 150 km of a bright track); the "
+        "graph runs the Australian east coast and Sunda at 92 density (89% bright), 766 nm "
+        "further, because that is the corridor the survey lights"),
+    ("J_magellan_pacific", "J_cape_atlantic"): (
+        "direct is a 4,305 nm chord across the empty South Atlantic and South Pacific at mean "
+        "density 2.4 (8.6% within 150 km of a bright track); the graph goes via Magellan, the "
+        "Argentine basin, Brazil and the Cape"),
     ("J_java_sea", "J_makassar"): (
         "direct is 806 nm across the eastern Java Sea at mean density 17.3; the graph takes "
         "the lit Lombok chain (Java Sea east 36, Lombok 56, Makassar 56) and is 1,272 nm"),

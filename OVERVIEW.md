@@ -45,7 +45,7 @@ searoute ──┘                                                       ├→ 
 | 7 | Price | edge outputs + Brent | `price_backtest_report.csv` | NumPy Ridge | 2.6% RMSE gain vs random walk; statistically uncertain |
 | 8 | Dashboard | graph + scenario outputs | Streamlit app (**built, partial**) | Streamlit, PyDeck, Kepler.gl | manual review |
 
-**Scale.** 156 nodes (100 ports, 56 junctions), 297 edges (10 chokepoints, 88 lanes, 199 connectors),
+**Scale.** 155 nodes (100 ports, 55 junctions), 209 edges (10 chokepoints, 82 lanes, 117 connectors),
 5,380 port pairs, 144,826,807 barrels of crude per week in the baseline.
 
 ---
@@ -215,10 +215,10 @@ searoute and `global_land_mask`. Output: `config/validation_results.csv`.
 |---|---|---|
 | Identity and schema | unique node/edge ids, endpoints exist, no self-loops, no duplicate pairs, positive lengths, coordinates match | 8 PASS |
 | Snapping | endpoints within 100 nm | **WARN** — 8 edges: E004, E007, E014, E493, E030, E033, E034, E035 |
-| Connectivity | junction graph connected; full graph connected (156 nodes, 297 edges) | 2 PASS |
+| Connectivity | junction graph connected; full graph connected (155 nodes, 209 edges) | 2 PASS |
 | Passage correctness | chokepoint `searoute_passage` = `traversed_passages`; non-chokepoint edges cross no passage; the `none` labels are exactly Hormuz, Bosporus, Gibraltar | 3 PASS |
 | Alternatives | every group has a second passage: Suez detour 12,538 nm vs 319 direct; Bab-el-Mandeb 12,588 vs 270; Panama 10,791 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Cape 12,449 vs 409; Magellan 10,597 vs 348; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
-| Geometry | 98 core edges within 5 % of a fresh searoute; 28 randomly drawn junction pairs, all within 1.15× except the twelve documented empty-ocean baselines (**WARN**); all junctions in water | 2 PASS, 1 WARN |
+| Geometry | 92 core edges within 5 % of a fresh searoute; 27 randomly drawn junction pairs, all within 1.15× except the fourteen documented wide-pair baselines (**WARN**); all junctions in water | 2 PASS, 1 WARN |
 | Ports | every port has ≥1 connector; ≤3 connectors; no automatic connector crosses a chokepoint | 3 PASS |
 | Groups | `asia_europe` = Suez, Bab-el-Mandeb, Cape; `indian_pacific` = Malacca, Sunda; `atlantic_pacific` = Panama, Magellan | 3 PASS |
 
@@ -271,10 +271,32 @@ Indian mid diagonal (25.4) with the lit chain. East of the Philippines the surve
 north-south corridor that had no lane within 465–500 km: Makassar → (16, 128) at 105, → (27, 133) at
 112, → East Asia at 169.
 
-The requested (−12, 70) waypoint is in, on the Indian-mid → Sunda lane. The western leg measures 58
-density (97 % of its length within 150 km of a bright track); the eastern leg, 2,132 nm on to Sunda,
-measures 4.9, because the eastern Indian basin is genuinely empty at that latitude — no bend helps
-(via (2, 90) gives 44 at a cost of +408 nm). Both legs are recorded so the trade-off stays visible.
+The (−12, 70) waypoint on the Indian-mid → Sunda lane was added on request and then removed again,
+and the numbers are why. Its western leg measured 58 density (97 % of its length within 150 km of a
+bright track), but the eastern leg, 2,132 nm on to Sunda, measured 4.9 with only a quarter of its
+length near any track: the eastern Indian basin is genuinely empty at that latitude, and no bend
+helps (via (2, 90) gives 44 at a cost of +408 nm). It was the single most indefensible lane in the
+graph and the most visible stray on the map, so E490 is back to Indian mid → Sunda (2,925 nm) and
+J_indian_band is gone with it.
+
+Removing lanes is now the same measurement as adding them, run the other way: a lane goes when it is
+dim (mean density < 40, under 65 % of its length near a bright track) *and* cheap to remove (the
+alternative route is at most 40 % longer). That took out E048 Sri Lanka → Sunda (35.0, alternative
++10 %), E253 Sunda → Andaman (35.0, +36 %, the lit route is Malacca), E508 New Zealand → East Asia
+(35.3, +13 %), and in the Pacific E510 Panama → New Zealand (12.2, +56 %) and E506 Australia east →
+Pacific east (40.4, +57 %). Lanes that look dim but have no substitute stay: E489 Cape → Indian mid
+(density 28, but the alternative is 2.9× away) and E518 Lombok → Australia west (27, 1.8×).
+
+Most of the East Asian clutter was not lanes at all. 119 of the 199 port connectors were longer than
+400 nm — Zhanjiang was wired to the Yellow Sea junction 1,376 nm away, Qingdao to Japan-east while
+the Yellow Sea junction sat 255 nm from it — and they drew as long thin trails that read as routes.
+`MAX_CONNECTOR_NM` is now 400 nm, so a connector is a local link to the nearest junction; 117 remain
+for 100 ports (1.2 per port) and the graph is still one component. Ports with no junction inside
+400 nm keep one flagged fallback link (Murmansk 920 nm, Whiffen Head 1,096 nm).
+
+The cost of the cleanup is honest and visible: baseline barrel-miles rise 2.9 % (8.61 → 8.86 × 10¹¹)
+and average voyage 18.2 → 18.7 days, because six lanes and 82 connectors that shortened paths were
+also off the water the survey lights. No scenario strands any barrel.
 
 What stays absent after the additions is faint rather than structural: the remaining uncovered lit
 cells in these waters are broad smears (west Pacific 25 N 140 E at 50–58 density, the Banda Sea at
@@ -508,7 +530,7 @@ drops 19.5 → 15.3 transits (−21 %). At baseline that edge is already at 325 
 capacity, because the OD routes ~19.5M bbl/wk of crude through a corridor that carries 0.94M — the
 queue figure there is an artefact of over-routing, not congestion (see FLOW_MODEL §8).
 
-Every scenario has all 297 edges, so `scenario_edge_flows.parquet` has 1,188 rows.
+Every scenario has all 209 edges, so `scenario_edge_flows.parquet` has 836 rows.
 
 ### 4.7 Criticality
 
@@ -717,7 +739,7 @@ representation → demand → physics → evidence → learning → money → pr
 | Panel | Answers | Show | Numbers to quote | Artifact |
 |---|---|---|---|---|
 | A1 Sources | Where does every number come from? | 6 source cards, one field list each | 39.1 % of tons, 58.7 % of tanker tons covered | `DATA.md`, `ports_selected_coverage.csv` |
-| A2 Graph | What is the network? | 156 nodes / 297 edges diagram, port + edge attribute cards | 10 chokepoints, 88 lanes, 199 connectors | `config/nodes.csv`, `config/edges.csv` |
+| A2 Graph | What is the network? | 155 nodes / 209 edges diagram, port + edge attribute cards | 10 chokepoints, 82 lanes, 117 connectors | `config/nodes.csv`, `config/edges.csv` |
 | A3 Attribute equations | How is each attribute computed? | equation per field, with its source column | `capacity_proxy` = P95; `min_transit_days` = length/(14×24) | `edges.csv` |
 | A4 Graph checks | Can the graph be trusted? | 33 checks, 32 pass, 1 warn | 8 long-snap edges | `config/validation_results.csv` |
 | A5 OD matrix | Who sends crude to whom? | port total → share → seed → IPF | 5,380 pairs, 7.552 G bbl/yr, gap < 1e-6 | `data/interim/od_matrix.csv` |
@@ -748,7 +770,7 @@ representation → demand → physics → evidence → learning → money → pr
 
 | Item | Content |
 |---|---|
-| Map | 297 edges, port and junction points, edge colour by congestion |
+| Map | 209 edges, port and junction points, edge colour by congestion |
 | Control | select any port or edge, close or throttle, instant re-solve (target < 2 s) |
 | Time | week slider 2019 → 2026 |
 | Provenance | observed / modeled / gnn toggle with badges |
@@ -774,9 +796,9 @@ representation → demand → physics → evidence → learning → money → pr
 
 | Path | Contents |
 |---|---|
-| `config/nodes.csv` | 156 nodes, 28 columns |
-| `config/edges.csv` | 297 edges, 32 columns |
-| `config/edges_core.csv` | 98 lanes + chokepoints (no connectors), 29 columns |
+| `config/nodes.csv` | 155 nodes, 28 columns |
+| `config/edges.csv` | 209 edges, 32 columns |
+| `config/edges_core.csv` | 92 lanes + chokepoints (no connectors), 29 columns |
 | `config/flow_params.json` | calibrated parameters and fit diagnostics |
 | `config/validation_results.csv` | 33 graph checks |
 | `data/interim/od_matrix.csv` | 5,380 pairs, barrels per year |
