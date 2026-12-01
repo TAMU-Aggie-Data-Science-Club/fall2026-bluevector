@@ -461,6 +461,10 @@ var KPI       = @@KPI@@;
 // integer per drawn row per frame — utilisation in hundredths of a percent, weekly
 // transits in tenths — so the popup and the colour scale read the frame the map draws.
 var REPLAY    = @@REPLAY@@;
+// When the page serves the frames as a static file, REPLAY above is empty and this is the
+// URL to them: the same file on every rerun, so the browser answers from cache instead of
+// the document carrying the whole series each time.
+var REPLAY_URL = @@REPLAY_URL@@;
 // The scenario a preset click asked the player to jump to (blank on a normal load).
 var REPLAY_SEEK = @@REPLAY_SEEK@@;
 // `metric` is what the colours mean — 'util' is the legend's bands, 'flow' is each edge
@@ -1501,10 +1505,40 @@ function bvInitReplay() {
 bvRenderKPIs();
 bvRenderRemoved();
 bvApplyHormuzUI();
-bvInitReplay();
 bvSyncLegend();
-// A preset click reloaded the page asking for its own week; everything else opens LIVE.
-if (REPLAY_SEEK) bvSeekScenario(REPLAY_SEEK);
+
+// Everything that reads the frames: the player, and the week a preset click asked for.
+// They are either inline above or, once, from the static file — so the boot waits for
+// that fetch rather than hiding a player whose data is a moment behind it.
+function bvBootReplay() {
+  bvInitReplay();
+  // A preset click reloaded the page asking for its own week; everything else opens LIVE.
+  if (REPLAY_SEEK) { bvSeekScenario(REPLAY_SEEK); REPLAY_SEEK = ""; }
+}
+
+if (!REPLAY_URL) {
+  bvBootReplay();
+} else {
+  var bvReplaySrc = REPLAY_URL;
+  // Resolved against the Streamlit page, because this document is a `srcdoc` embed.
+  try { bvReplaySrc = new URL(REPLAY_URL, window.parent.location.href).href; } catch (e) {}
+  // The file name is a digest of its contents, so a cached copy is never out of date:
+  // `force-cache` skips the revalidation round trip the route's Last-Modified would ask for.
+  fetch(bvReplaySrc, { cache: 'force-cache' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (frames) {
+      REPLAY = frames;
+      bvBootReplay();
+    })
+    .catch(function (err) {
+      // No frames means no player and no ratio scale, exactly as when none are on disk.
+      console.warn('replay frames unavailable:', err && err.message ? err.message : err);
+      bvBootReplay();
+    });
+}
 
 document.addEventListener('click', function (e) {
   if (e.target.closest && !e.target.closest('#bv-popup') && !e.target.closest('#map')) {
@@ -1538,6 +1572,7 @@ def render_globe_html(
     gnn_note_html: str,
     density_basemap: str = "",
     replay: dict | None = None,
+    replay_url: str = "",
     replay_seek: str = "",
 ) -> str:
     """Fill the template. Tokens are replaced literally, so JS/CSS need no escaping."""
@@ -1571,7 +1606,8 @@ def render_globe_html(
         "@@LEGEND@@": legend_html,
         "@@LEGEND_FLOW@@": legend_flow_html,
         "@@HZ_ROWS@@": hormuz_rows_html,
-        "@@REPLAY@@": json.dumps(replay or {}),
+        "@@REPLAY@@": "{}" if replay_url else json.dumps(replay or {}),
+        "@@REPLAY_URL@@": json.dumps(replay_url or ""),
         "@@REPLAY_SEEK@@": json.dumps(replay_seek or ""),
     }
     html = GLOBE_HTML

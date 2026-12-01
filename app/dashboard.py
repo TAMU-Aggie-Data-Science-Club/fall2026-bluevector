@@ -17,6 +17,7 @@ Run:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -351,7 +352,11 @@ def load_hormuz_data() -> pd.DataFrame | None:
 
 @st.cache_data(show_spinner="Loading replay frames…")
 def load_weekly_replay() -> tuple[pd.DataFrame, pd.DataFrame] | None:
-    """Precomputed weekly/monthly frames from ``build_weekly_replay.py``, or None."""
+    """Precomputed weekly/monthly frames from ``build_weekly_replay.py``, or None.
+
+    Cached for the session: the parquet is re-read only when Streamlit's cache is cleared
+    or the process restarts, which is what ``--server.runOnSave`` reloads are for.
+    """
     flows_path = PROCESSED_DIR / "weekly_replay.parquet"
     kpi_path = PROCESSED_DIR / "weekly_replay_kpis.csv"
     if not (flows_path.exists() and kpi_path.exists()):
@@ -397,21 +402,30 @@ def _frame_at_or_before(labels: list[str], date: str) -> int | None:
     return index
 
 
-def build_replay_payload(path_rows: list[dict], loaded) -> dict:
-    """Per-frame payload for the globe's player and its colour scale.
+def replay_frames_stamp() -> str:
+    """Identity of the two replay files on disk, so a refreshed export invalidates."""
+    stamp = []
+    for name in ("weekly_replay.parquet", "weekly_replay_kpis.csv"):
+        try:
+            info = (PROCESSED_DIR / name).stat()
+            stamp.append(f"{info.st_mtime_ns}:{info.st_size}")
+        except OSError:
+            stamp.append("-")
+    return "|".join(stamp)
 
-    ``u`` and ``t`` are one integer per drawn row per frame — utilisation in hundredths
-    of a percent, weekly transits in tenths — so the popup and the ramp read the same
-    frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
-    twice and both halves must carry the edge's value, and the map build re-sorts
-    ``PATHS``, so a value's position is the row's ``ri``, not its array index.
-    ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share, stranded mb/d,
-    barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
+
+@st.cache_data(show_spinner=False)
+def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
+    """``{weekly|monthly: {labels, kpis, u, t}}`` for one row order.
+
+    The frames depend only on the files on disk and on which rows the map draws, never
+    on the scenario, so a sidebar or throttle rerun must not re-pivot them. ``_stamp``
+    is the cache key that follows a new export, not an input.
     """
-    if not loaded or not path_rows:
+    loaded = load_weekly_replay()
+    if not loaded:
         return {}
     flows, kpi_df = loaded
-    order = [str(r["edge_id"]) for r in sorted(path_rows, key=lambda r: r["ri"])]
     payload: dict = {}
     for granularity in ("weekly", "monthly"):
         frame_flows = flows[flows["granularity"] == granularity]
@@ -420,10 +434,10 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
             continue
         util = frame_flows.pivot(
             index="frame_id", columns="edge_id", values="utilization"
-        ).reindex(columns=order)
+        ).reindex(columns=list(order))
         trans = frame_flows.pivot(
             index="frame_id", columns="edge_id", values="tanker_transits"
-        ).reindex(columns=order)
+        ).reindex(columns=list(order))
         utils, transits, kpis, labels = [], [], [], []
         for krow in frame_kpis.itertuples():
             if krow.frame_id not in util.index:
@@ -443,6 +457,25 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
                 float(krow.barrel_miles_pct),
             ])
         payload[granularity] = {"labels": labels, "kpis": kpis, "u": utils, "t": transits}
+    return payload
+
+
+def build_replay_payload(path_rows: list[dict], loaded) -> dict:
+    """Per-frame payload for the globe's player and its colour scale.
+
+    ``u`` and ``t`` are one integer per drawn row per frame — utilisation in hundredths
+    of a percent, weekly transits in tenths — so the popup and the ramp read the same
+    frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
+    twice and both halves must carry the edge's value, and the map build re-sorts
+    ``PATHS``, so a value's position is the row's ``ri``, not its array index.
+    ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share, stranded mb/d,
+    barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
+    """
+    if not loaded or not path_rows:
+        return {}
+    order = tuple(str(r["edge_id"]) for r in sorted(path_rows, key=lambda r: r["ri"]))
+    # A fresh dict each run, so the anchors below never write into the cached frames.
+    payload = dict(_replay_frames(order, replay_frames_stamp()))
 
     anchors: dict[str, dict[str, int]] = {}
     for key, date in SCENARIO_ANCHOR_DATES.items():
@@ -457,6 +490,42 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
     if anchors:
         payload["anchors"] = anchors
     return payload
+
+
+# The frames are large and change only when the export does. Inlined they ride inside the
+# iframe document, which Streamlit resends in full on every rerun — so a sidebar nudge ships
+# them again. Published as one file under ``app/static/`` they are fetched once and then
+# revalidated, and the rerun carries only the page.
+REPLAY_STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@st.cache_data(show_spinner=False)
+def _write_replay_asset(blob: str, name: str) -> None:
+    REPLAY_STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    (REPLAY_STATIC_DIR / name).write_text(blob, encoding="utf-8")
+
+
+def replay_asset_url(payload: dict) -> str:
+    """URL of the frames as a cacheable static file, or "" to inline them in the page.
+
+    The file name carries a digest of its contents, so a new export gets a new URL and a
+    cached copy of an old one can never answer for it. Needs ``server.enableStaticServing``
+    (set in ``.streamlit/config.toml``); without it the frames go into the document as
+    before, so the dashboard still works where that option is off.
+    """
+    if not payload or not st.config.get_option("server.enableStaticServing"):
+        return ""
+    blob = json.dumps(payload, separators=(",", ":"))
+    name = f"weekly_replay.{hashlib.sha1(blob.encode('utf-8')).hexdigest()[:12]}.json"
+    _write_replay_asset(blob, name)
+    for stale in REPLAY_STATIC_DIR.glob("weekly_replay.*.json"):
+        if stale.name != name:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
+    # Relative to the app's own root, so it resolves under a baseUrlPath too.
+    return f"app/static/{name}"
 
 
 # ---------------------------------------------------------------------------
@@ -1084,6 +1153,10 @@ def main() -> None:
     for row in path_rows:
         row["ref"] = round(replay_ref.get(str(row["edge_id"]), 0.0), 2)
 
+    # The frames either ride in the page or are fetched from a file the browser caches.
+    replay_payload = build_replay_payload(path_rows, replay_loaded)
+    replay_url = replay_asset_url(replay_payload)
+
     # The 2D comparison build: same page, same data, Web Mercator instead of the
     # globe. Opt in with BV_MAP=2d so the default stays the globe.
     view_mode = "map" if os.environ.get("BV_MAP", "").strip().lower() in {"2d", "map"} else "globe"
@@ -1107,7 +1180,8 @@ def main() -> None:
         hormuz_rows_html = hormuz_rows_html,
         gnn_note_html  = gnn_note_html,
         density_basemap = load_density_basemap() if view_mode == "map" else "",
-        replay         = build_replay_payload(path_rows, replay_loaded),
+        replay         = replay_payload,
+        replay_url     = replay_url,
         replay_seek    = replay_seek,
     )
 

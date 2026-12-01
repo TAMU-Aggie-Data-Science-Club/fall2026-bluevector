@@ -1,0 +1,6 @@
+[server]
+# The replay frames (app/static/weekly_replay.<digest>.json) are published as one file the
+# browser can cache, instead of riding inside the iframe document that every rerun resends
+# in full. app/dashboard.py inlines them again if this is off, so the page never breaks —
+# it just gets larger per rerun.
+enableStaticServing = true

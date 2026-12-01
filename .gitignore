@@ -26,6 +26,9 @@ __pycache__/
 venv/
 .env
 .streamlit/secrets.toml
+
+# Generated replay asset served to the browser (app/static/weekly_replay.<digest>.json)
+app/static/
 .ipynb_checkpoints/
 
 # UN Comtrade datasets (keep local copies only)
