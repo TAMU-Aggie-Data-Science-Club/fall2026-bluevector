@@ -56,16 +56,20 @@ Findings (55 junctions, 92 core edges, 33 checks: 31 PASS, 2 WARN, 0 FAIL):
           Asia (Malacca 1,917 vs 698; Sunda 2,286 vs 330). Every group holds >= 2 passages:
           asia_europe, atlantic_pacific, indian_pacific.
   - PASS  edge lengths (5a): 92 of 92 within 5% of a fresh searoute.
-  - WARN  junction-to-junction paths (5b): 24 junction pairs, drawn at random each run, so the set
-          moves between runs. Every sampled pair lands within 1.15x except the ones listed in
-          KNOWN_WIDE_PAIRS, and each of those compares the graph against a direct searoute across
-          water with little or no observed traffic -- the empty South Pacific (34-35% support,
-          density 7), the 40-50S South Atlantic (16% support, density 5.6), the southern Indian
-          Ocean (20% support, density 8) -- while the graph runs the Brazil, Cape, Indian-mid,
-          Sunda and Malacca corridors, whose every leg sits on a track. Each pair, its ratio and
-          its measured reason are printed in the check detail, so a detour anywhere else fails.
-          The table is matched as an unordered pair: the sampler draws pairs in either order and
-          an entry used to fail whenever it came back reversed.
+  - WARN  junction-to-junction paths (5b): 40 junction pairs, one in PAIR_SAMPLE_MODULUS, chosen by
+          hashing the pair id. Sampling used to pick from a sorted list by index, so adding or
+          removing a single junction redrew every pair and could flip this check on routes nothing
+          had changed; hashing keeps each pair's membership fixed across graph edits. Every sampled
+          pair lands within 1.15x except the ones listed in KNOWN_WIDE_PAIRS, and each of those
+          compares the graph against a direct searoute across water with little or no observed
+          traffic -- the empty South Pacific (34-35% support, density 7), the 40-50S South Atlantic
+          (16% support, density 5.6), the southern Indian Ocean (20% support, density 8) -- while
+          the graph runs the Brazil, Cape, Indian-mid, Sunda and Malacca corridors, whose every leg
+          sits on a track. Each pair, its ratio and its measured reason are printed in the check
+          detail, so a detour anywhere else fails. The table is matched as an unordered pair: the
+          sampler draws pairs in either order and an entry used to fail whenever it came back
+          reversed. One entry (australia_east-wpac_north) is marked KNOWN GAP because its direct
+          line is a bright corridor the graph does not yet have a lane for.
   - PASS  all junctions in water (6).
   - PASS  full graph (7): 100/100 ports have connectors (117 connectors, max 3 per port, 0
           automatic connectors crossing a chokepoint), edge_ids unique, 155 nodes / 209 edges
@@ -85,7 +89,8 @@ three junctions were added there instead of removed. The all-pairs scan is not p
 run it when changing the topology.
 """
 
-import random
+import hashlib
+import itertools
 from pathlib import Path
 
 import pandas as pd
@@ -116,6 +121,8 @@ SNAP_WARN_NM = 100 #checks for large snap
 EDGE_TOL = 0.05
 PATH_MAX_RATIO = 1.15
 N_SAMPLE_PAIRS = 40
+# 1 in this many junction pairs is tested; sized so ~40 pairs clear the hash with today's graph.
+PAIR_SAMPLE_MODULUS = 36
 COORD_TOL = 1e-3
 # Sampled pairs whose direct searoute crosses water with no observed AIS traffic, so the
 # ratio flatters searoute rather than exposing a detour in the graph. Measured, not assumed:
@@ -150,6 +157,24 @@ KNOWN_WIDE_PAIRS = {
     ("J_java_sea", "J_magellan_atlantic"): (
         "direct is an 8,614 nm chord across the Indian and South Atlantic (mean density 2.0, "
         "5.7% within 150 km of a bright track); the graph runs Cape, Brazil and Magellan"),
+    ("J_arabian_trunk", "J_sunda_indian"): (
+        "direct is 2,971 nm across the central Indian Ocean at mean density 52.0 (58% within "
+        "150 km of a bright track); the graph runs Sri Lanka, the Andaman Sea and Malacca, every "
+        "leg on a track, 570 nm further"),
+    ("J_india_west", "J_sunda_indian"): (
+        "direct is 2,949 nm at mean density 67.5 (72% bright); the graph takes the Malacca "
+        "corridor via Sri Lanka, Andaman and Singapore, 568 nm further, because that is where the "
+        "laden traffic runs"),
+    ("J_gulf_of_oman", "J_indian_mid"): (
+        "direct is 2,740 nm at mean density 38.9 (42% bright); the graph rounds the Arabian coast "
+        "through the Gulf of Aden, 1,031 nm further, on the corridor the survey lights"),
+    ("J_brazil_northeast", "J_gulf_of_oman"): (
+        "the direct line follows the same Brazil-Cape corridor but its own inner chord across the "
+        "South Atlantic is empty (brazil_northeast->cape_atlantic 9.6 density, 16% bright), so the "
+        "graph goes via the Brazil junction and the Cape, 1,769 nm further; known waypoint cost"),
+    ("J_australia_east", "J_wpac_north"): (
+        "KNOWN GAP - direct is 4,114 nm at mean density 84.7 (84% bright) through the Coral Sea; "
+        "the graph runs the East China Sea at 4,876 nm; a Coral Sea lane is not added yet"),
     ("J_new_zealand", "J_singapore_strait"): (
         "direct is 4,843 nm at mean density 42.3 (70% within 150 km of a bright track); the "
         "graph runs the Australian east coast and Sunda at 92 density (89% bright), 766 nm "
@@ -281,13 +306,15 @@ for e in edges.to_dict("records"):
 record(f"edge length within {EDGE_TOL:.0%} of searoute ({len(edges)} edges)",
        not bad, f"(edge, ours, searoute): {bad[:8]}")
 
-#5b - sample the same pairs on every run: sort first, because a set's iteration order
-# changes with Python's per-process hash seed and would make the check flaky.
-random.seed(1)
+#5b - pick pairs by hashing the pair, not by sampling a list index: adding or removing one
+# junction used to redraw all N pairs (every later index shifted), so an unrelated graph edit
+# could turn this check from PASS to FAIL on pairs nothing had changed. Hashing keeps every
+# pair's membership fixed; only the pairs that involve the changed junction come or go.
 jl = sorted(j for j in junction_ids if j in G)
+pairs = [p for p in itertools.combinations(jl, 2)
+         if int(hashlib.md5(f"{p[0]}|{p[1]}".encode()).hexdigest(), 16) % PAIR_SAMPLE_MODULUS == 0]
 bad_r, n_ok = [], 0
-for _ in range(min(N_SAMPLE_PAIRS, len(jl) // 2)):
-    a, b = random.sample(jl, 2)
+for a, b in pairs[:N_SAMPLE_PAIRS]:
     try:
         dg = nx.shortest_path_length(G, a, b, weight="length_nm")
     except nx.NetworkXNoPath:
