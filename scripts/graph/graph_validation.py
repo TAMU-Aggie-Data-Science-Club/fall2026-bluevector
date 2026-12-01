@@ -166,8 +166,13 @@ KNOWN_WIDE_PAIRS = {
         "corridor via Sri Lanka, Andaman and Singapore, 568 nm further, because that is where the "
         "laden traffic runs"),
     ("J_gulf_of_oman", "J_indian_mid"): (
-        "direct is 2,740 nm at mean density 38.9 (42% bright); the graph rounds the Arabian coast "
-        "through the Gulf of Aden, 1,031 nm further, on the corridor the survey lights"),
+        "direct is 2,740 nm at mean density 38.9 (42% bright); since the Indian trunk rungs were "
+        "pruned there is no short hop from Oman to the mid-Indian waypoint, so the graph runs "
+        "Sri Lanka, the Andaman Sea and the Indian trunk, 2,399 nm further, on lit corridor"),
+    ("J_baltic", "J_indian_mid"): (
+        "consequence of pruning the trunk rungs, not a missing corridor: with no cheap Suez-side "
+        "link to the mid-Indian waypoint, the shortest remaining path from Europe runs the Cape "
+        "(direct 8,106 nm via Suez, graph 9,884 nm); no crude OD pairs these two waypoints"),
     ("J_brazil_northeast", "J_gulf_of_oman"): (
         "the direct line follows the same Brazil-Cape corridor but its own inner chord across the "
         "South Atlantic is empty (brazil_northeast->cape_atlantic 9.6 density, 16% bright), so the "
