@@ -125,10 +125,6 @@ html, body {
 .bv-toggle button.active     { background:rgba(56,189,248,.18); color:#38bdf8; }
 .bv-toggle button.active-gnn { background:rgba(167,139,250,.18); color:#a78bfa; }
 .bv-toggle button:disabled { cursor: not-allowed; color: #1e293b; }
-/* A missing GNN prediction is an unavailable control, not a paragraph. */
-.bv-gnn-flag {
-  margin-left: 3px; font-size: 9px; color: #f59e0b; vertical-align: 1px;
-}
 .bv-note {
   font-size: 9px; line-height: 1.5; color: #f59e0b;
   background: rgba(245,158,11,.07); border: 1px solid rgba(245,158,11,.2);
@@ -450,7 +446,7 @@ html, body {
   <h2>⚙&nbsp; Model Controls</h2>
   <div class="bv-toggle">
     <button id="bv-btn-flow" class="@@FLOW_CLS@@" onclick="bvSetModel('flow')">Flow Model</button>
-    <button id="bv-btn-gnn"  class="@@GNN_CLS@@"  onclick="bvSetModel('gnn')" @@GNN_DISABLED@@>GNN@@GNN_FLAG@@</button>
+    <button id="bv-btn-gnn"  class="@@GNN_CLS@@"  onclick="bvSetModel('gnn')" @@GNN_DISABLED@@>GNN</button>
   </div>
   <div id="bv-custom" style="display:none">
     <h3>Custom Disruption</h3>
@@ -1883,10 +1879,6 @@ def render_globe_html(
         "@@FLOW_CLS@@": "active" if model_mode == "flow" else "",
         "@@GNN_CLS@@": "active-gnn" if model_mode == "gnn" else "",
         "@@GNN_DISABLED@@": "" if gnn_available else 'disabled title="No GNN prediction for this input — showing the flow model"',
-        "@@GNN_FLAG@@": "" if gnn_available else (
-            '<span class="bv-gnn-flag" role="img" aria-label="GNN unavailable" '
-            'title="No GNN prediction for this input — showing the flow model">⚠</span>'
-        ),
         "@@DENSITY_IMAGE@@": density_basemap,
         "@@LEGEND@@": legend_html,
         "@@LEGEND_FLOW@@": legend_flow_html,

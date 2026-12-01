@@ -12,7 +12,7 @@ The panels read saved model artifacts, so a missing file hides that panel instea
 | Custom disruption | the flow solver, run live on the map's own per-chokepoint throttles (all ten gates, Magellan included); the weekly player is hidden because custom has no weekly frames |
 | Weekly / monthly replay | `data/processed/weekly_replay.parquet` + `weekly_replay_kpis.csv` (from `scripts/flow_model/build_weekly_replay.py`) |
 
-When the GNN file is absent, or the current input has no precomputed prediction, the dashboard marks the GNN control with a warning symbol, disables it and keeps showing the flow model.
+When the GNN file is absent, or the current input has no precomputed prediction, the dashboard disables the GNN control and keeps showing the flow model.
 
 ## Phone layout
 

@@ -913,7 +913,7 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
             # The GNN imitates the calibrated scenarios; there is nothing to imitate here.
             st.radio(
                 "Model", ["flow", "gnn"],
-                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction ⚠",
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
                 horizontal=True, key="model_mode", disabled=True,
             )
         else:
@@ -924,17 +924,11 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
                 "Scenario", list(presets.keys()), key="scenario",
                 on_change=scenario_changed,
             )
-            gnn_label = (
-                "GNN Prediction"
-                if load_gnn_predictions(SCENARIO_LABEL_MAP.get(scenario, "baseline")) is not None
-                else "GNN Prediction ⚠"
-            )
-
             # Keyed for the same reason: the globe's own model toggle writes
             # st.session_state.model_mode and a keyless widget would overwrite it.
             st.radio(
                 "Model", ["flow", "gnn"],
-                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else gnn_label,
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
                 horizontal=True, key="model_mode",
             )
 
