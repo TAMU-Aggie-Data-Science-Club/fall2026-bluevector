@@ -356,6 +356,16 @@ def util_to_width(util: float, edge_type: str) -> float:
 # ---------------------------------------------------------------------------
 # Build globe layer data
 # ---------------------------------------------------------------------------
+def _num(value, default: float = 0.0) -> float:
+    """Coerce a left-join result to a float. An edge that has no row in the scenario table
+    merges in as NaN, and NaN is truthy, so ``float(v or 0.0)`` would pass it straight on."""
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    return default if pd.isna(out) else out
+
+
 def build_layer_data(
     edges_base:    pd.DataFrame,
     scen_df:       pd.DataFrame,
@@ -384,20 +394,20 @@ def build_layer_data(
     for row in merged.itertuples():
         eid        = str(row.edge_id)
         is_removed = eid in removed_edges
-        util       = float(getattr(row, "utilization",     0.0) or 0.0)
+        util       = _num(getattr(row, "utilization",     0.0))
         e_type     = str(getattr(row,  "edge_type",        "lane") or "lane")
         passage    = str(getattr(row,  "searoute_passage", "") or "")
         if passage == "nan": passage = ""
-        transits   = round(float(getattr(row, "tanker_transits",  0.0) or 0.0), 1)
-        delay      = round(float(getattr(row, "delay_days",       0.0) or 0.0), 2)
-        throttle   = float(getattr(row,  "throttle_factor",  1.0) or 1.0)
+        transits   = round(_num(getattr(row, "tanker_transits",  0.0)), 1)
+        delay      = round(_num(getattr(row, "delay_days",       0.0)), 2)
+        throttle   = _num(getattr(row,  "throttle_factor",  1.0), 1.0)
         # The scenario throttle is what the user asked for; throttle_factor is the
         # capacity/proxy ratio the solver stores, which is a different number.
         throughput = float((throttles or {}).get(eid, (throttles or {}).get(passage, 1.0)))
-        volume     = round(float(getattr(row, "oil_volume_bbl",   0.0) or 0.0) / 1e6, 2)
-        length     = round(float(getattr(row, "length_nm",        0.0) or 0.0), 0)
-        cost       = round(float(getattr(row, "cost_per_barrel",  0.0) or 0.0), 2)
-        anomaly    = round(float(getattr(row, "anomaly_z",        0.0) or 0.0), 2)
+        volume     = round(_num(getattr(row, "oil_volume_bbl",   0.0)) / 1e6, 2)
+        length     = round(_num(getattr(row, "length_nm",        0.0)), 0)
+        cost       = round(_num(getattr(row, "cost_per_barrel",  0.0)), 2)
+        anomaly    = round(_num(getattr(row, "anomaly_z",        0.0)), 2)
 
         color = [60, 60, 80, 90]              if is_removed else util_to_color(util, e_type, throttle)
         width = 1.0                           if is_removed else util_to_width(util, e_type)

@@ -470,7 +470,7 @@ drops 19.5 → 15.3 transits (−21 %). At baseline that edge is already at 325 
 capacity, because the OD routes ~19.5M bbl/wk of crude through a corridor that carries 0.94M — the
 queue figure there is an artefact of over-routing, not congestion (see FLOW_MODEL §8).
 
-Every scenario has all 279 edges, so `scenario_edge_flows.parquet` has 1,116 rows.
+Every scenario has all 278 edges, so `scenario_edge_flows.parquet` has 1,112 rows.
 
 ### 4.7 Criticality
 
@@ -679,7 +679,7 @@ representation → demand → physics → evidence → learning → money → pr
 | Panel | Answers | Show | Numbers to quote | Artifact |
 |---|---|---|---|---|
 | A1 Sources | Where does every number come from? | 6 source cards, one field list each | 39.1 % of tons, 58.7 % of tanker tons covered | `DATA.md`, `ports_selected_coverage.csv` |
-| A2 Graph | What is the network? | 142 nodes / 279 edges diagram, port + edge attribute cards | 10 chokepoints, 69 lanes, 200 connectors | `config/nodes.csv`, `config/edges.csv` |
+| A2 Graph | What is the network? | 148 nodes / 278 edges diagram, port + edge attribute cards | 10 chokepoints, 69 lanes, 199 connectors | `config/nodes.csv`, `config/edges.csv` |
 | A3 Attribute equations | How is each attribute computed? | equation per field, with its source column | `capacity_proxy` = P95; `min_transit_days` = length/(14×24) | `edges.csv` |
 | A4 Graph checks | Can the graph be trusted? | 33 checks, 32 pass, 1 warn | 8 long-snap edges | `config/validation_results.csv` |
 | A5 OD matrix | Who sends crude to whom? | port total → share → seed → IPF | 5,380 pairs, 7.552 G bbl/yr, gap < 1e-6 | `data/interim/od_matrix.csv` |
@@ -710,7 +710,7 @@ representation → demand → physics → evidence → learning → money → pr
 
 | Item | Content |
 |---|---|
-| Map | 279 edges, port and junction points, edge colour by congestion |
+| Map | 278 edges, port and junction points, edge colour by congestion |
 | Control | select any port or edge, close or throttle, instant re-solve (target < 2 s) |
 | Time | week slider 2019 → 2026 |
 | Provenance | observed / modeled / gnn toggle with badges |
@@ -737,13 +737,13 @@ representation → demand → physics → evidence → learning → money → pr
 | Path | Contents |
 |---|---|
 | `config/nodes.csv` | 142 nodes, 28 columns |
-| `config/edges.csv` | 279 edges, 32 columns |
+| `config/edges.csv` | 278 edges, 32 columns |
 | `config/edges_core.csv` | 79 lanes + chokepoints (no connectors), 29 columns |
 | `config/flow_params.json` | calibrated parameters and fit diagnostics |
 | `config/validation_results.csv` | 33 graph checks |
 | `data/interim/od_matrix.csv` | 5,380 pairs, barrels per year |
 | `data/interim/crude_share.csv` | global default + 6 reference chokepoint ratios |
-| `data/processed/scenario_edge_flows.parquet` | 4 scenarios × 279 edges |
+| `data/processed/scenario_edge_flows.parquet` | 4 scenarios × 278 edges |
 | `data/processed/gnn_simulated_scenarios.parquet` | 337 × 279 = 94,023 rows |
 | `data/processed/validation_targets.csv` | observed event windows |
 | `data/processed/validation_report.csv` | event scorecard |
