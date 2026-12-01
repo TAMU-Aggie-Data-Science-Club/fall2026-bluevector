@@ -352,6 +352,47 @@ def load_hormuz_data() -> pd.DataFrame | None:
 # ---------------------------------------------------------------------------
 # Colour helpers
 # ---------------------------------------------------------------------------
+# TEMPORARY diagnostic overlay, asked for to eyeball the dead part of the graph: edges that draw
+# but carry no traffic, and the junctions that exist only to hold them together. Set to False (or
+# delete this block, DEAD_COLOR and dead_graph_marks) to go back to the normal colouring.
+MARK_DEAD_TRAFFIC = True
+QUIET_TRANSITS = 0.5              # tankers/week on the baseline under which an edge counts as dead
+DEAD_COLOR = [168, 85, 247, 235]  # purple, so it cannot be read as a utilisation band
+
+
+@st.cache_data(show_spinner=False)
+def dead_graph_marks() -> tuple[set[str], set[str]]:
+    """Baseline-silent edges, and junctions every link of which is silent.
+
+    A lane or chokepoint under ``QUIET_TRANSITS`` tankers a week is drawn but never routed over; a
+    junction with no busier link than that is a waypoint holding only those edges together. Both
+    are measured on the saved baseline run, so the marking does not move when a scenario is chosen.
+    """
+    path = PROCESSED_DIR / "baseline_edge_flows.parquet"
+    if not path.exists():
+        return set(), set()
+    flows = pd.read_parquet(path, columns=["scenario_id", "edge_id", "tanker_transits"])
+    flows = flows[flows["scenario_id"] == "baseline"]
+    transits = {str(e): float(t) for e, t in zip(flows["edge_id"], flows["tanker_transits"].fillna(0.0))}
+
+    edges = pd.read_csv(CONFIG_DIR / "edges.csv")
+    dead_edges = {
+        str(r.edge_id) for r in edges.itertuples()
+        if str(r.edge_type) in ("lane", "chokepoint")
+        and transits.get(str(r.edge_id), 0.0) < QUIET_TRANSITS
+    }
+    on_live_edge = set()
+    for r in edges.itertuples():
+        if str(r.edge_id) not in dead_edges:
+            on_live_edge.update((str(r.from_node), str(r.to_node)))
+    nodes = pd.read_csv(CONFIG_DIR / "nodes.csv")
+    dead_junctions = {
+        str(r.node_id) for r in nodes.itertuples()
+        if str(r.node_id).startswith("J_") and str(r.node_id) not in on_live_edge
+    }
+    return dead_edges, dead_junctions
+
+
 def util_to_color(util: float, edge_type: str, throttle_factor: float) -> list[int]:
     """Edge colour for a utilisation, on the bands LEGEND_ITEMS advertises.
 
@@ -418,6 +459,8 @@ def build_layer_data(
     avail  = [c for c in metric_cols if c in src.columns]
     merged = geo.merge(src[avail], on="edge_id", how="left")
 
+    dead_edges, dead_junctions = dead_graph_marks() if MARK_DEAD_TRAFFIC else (set(), set())
+
     path_rows: list[dict] = []
     for row in merged.itertuples():
         eid        = str(row.edge_id)
@@ -439,6 +482,9 @@ def build_layer_data(
 
         color = [60, 60, 80, 90]              if is_removed else util_to_color(util, e_type, throttle)
         width = 1.0                           if is_removed else util_to_width(util, e_type)
+        if MARK_DEAD_TRAFFIC and eid in dead_edges:
+            color = DEAD_COLOR
+            width = max(width, 2.5)
 
         segs = getattr(row, "route_segments", None)
         if segs is None or (isinstance(segs, float) and pd.isna(segs)):
@@ -470,7 +516,9 @@ def build_layer_data(
          "name":      str(getattr(r, "name",      r.node_id) or r.node_id),
          "node_type": str(getattr(r, "node_type", "junction") or "junction"),
          "lat": float(r.lat), "lon": float(r.lon),
-         "country": str(getattr(r, "country", "") or "")}
+         "country": str(getattr(r, "country", "") or ""),
+         # temporary: a waypoint no busy lane touches (see dead_graph_marks)
+         "dead":      bool(MARK_DEAD_TRAFFIC and str(r.node_id) in dead_junctions)}
         for r in nodes_df[nodes_df["node_type"] != "port"].itertuples()
     ]
     return path_rows, port_rows, junction_rows
@@ -571,6 +619,7 @@ LEGEND_ITEMS = [
     ("High (70–95%)",                "#f97316"),
     ("Congested / Throttled (>95%)", "#ef4444"),
     ("Closed / Removed",             "#3c3c50"),
+    ("No traffic in baseline (temp)", "#a855f7"),
 ]
 
 

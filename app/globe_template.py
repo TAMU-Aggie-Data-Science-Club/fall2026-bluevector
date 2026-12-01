@@ -540,9 +540,11 @@ function bvMakeLayers() {
     id: 'junctions',
     data: JUNCTIONS,
     getPosition: function (d) { return [d.lon, d.lat]; },
-    getFillColor: [250, 204, 21, 190],
+    // Purple marks a waypoint no busy lane touches (temporary diagnostic, see
+    // MARK_DEAD_TRAFFIC in app/dashboard.py); it is drawn larger so it reads at a glance.
+    getFillColor: function (d) { return d.dead ? [168, 85, 247, 255] : [250, 204, 21, 190]; },
     radiusUnits: 'pixels',
-    getRadius: 3.5,
+    getRadius: function (d) { return d.dead ? 6 : 3.5; },
     radiusMinPixels: 3,
     radiusMaxPixels: 8,
     pickable: true,
