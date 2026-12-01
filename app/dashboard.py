@@ -311,22 +311,6 @@ def load_gnn_predictions(scenario_key: str) -> pd.DataFrame | None:
 
 
 @st.cache_data(show_spinner=False)
-def gnn_scenarios() -> set[str]:
-    """Scenario ids present in the exported GNN predictions.
-
-    Empty when the file is absent, so callers can tell *no GNN output yet* apart
-    from *GNN output exists but not for this scenario*.
-    """
-    path = PROCESSED_DIR / "gnn_edge_predictions.parquet"
-    if not path.exists():
-        return set()
-    try:
-        return set(pd.read_parquet(path, columns=["scenario_id"])["scenario_id"].unique())
-    except Exception:
-        return set()
-
-
-@st.cache_data(show_spinner=False)
 def load_brent_series() -> list | None:
     """Weekly observed Brent: ``[week, price]`` for every EIA week.
 
@@ -929,7 +913,7 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
             # The GNN imitates the calibrated scenarios; there is nothing to imitate here.
             st.radio(
                 "Model", ["flow", "gnn"],
-                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction ⚠",
                 horizontal=True, key="model_mode", disabled=True,
             )
         else:
@@ -940,12 +924,17 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
                 "Scenario", list(presets.keys()), key="scenario",
                 on_change=scenario_changed,
             )
+            gnn_label = (
+                "GNN Prediction"
+                if load_gnn_predictions(SCENARIO_LABEL_MAP.get(scenario, "baseline")) is not None
+                else "GNN Prediction ⚠"
+            )
 
             # Keyed for the same reason: the globe's own model toggle writes
             # st.session_state.model_mode and a keyless widget would overwrite it.
             st.radio(
                 "Model", ["flow", "gnn"],
-                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else "GNN Prediction",
+                format_func=lambda x: "Flow Model (BPR)" if x == "flow" else gnn_label,
                 horizontal=True, key="model_mode",
             )
 
@@ -1134,28 +1123,6 @@ def main() -> None:
 
     use_gnn = model_mode == "gnn" and gnn_df is not None
     gnn_available = sim_mode != "custom" and load_gnn_predictions(scenario_key) is not None
-    if model_mode == "gnn" and not gnn_available:
-        st.sidebar.warning(
-            "No GNN predictions for this scenario in data/processed — showing the flow model."
-        )
-
-    gnn_note_html = ""
-    if not gnn_available:
-        if sim_mode == "custom":
-            gnn_note_html = (
-                '<div class="bv-note">The GNN is pretrained on solver disruptions, but the '
-                'app ships precomputed predictions only — showing the flow model.</div>'
-            )
-        elif gnn_scenarios():
-            gnn_note_html = (
-                '<div class="bv-note">No precomputed GNN prediction for this scenario — '
-                'showing the flow model.</div>'
-            )
-        else:
-            gnn_note_html = (
-                '<div class="bv-note">GNN edge predictions are not in data/processed '
-                '(run scripts/gnn/evaluate_gnn.py) — showing the flow model.</div>'
-            )
 
     # Build layer data
     path_rows, port_rows, junction_rows = build_layer_data(
@@ -1201,7 +1168,6 @@ def main() -> None:
         gnn_available  = gnn_available,
         legend_html    = legend_html(),
         legend_flow_html = flow_legend_html(),
-        gnn_note_html  = gnn_note_html,
         density_basemap = load_density_basemap() if view_mode == "map" else "",
         replay         = replay_payload,
         replay_url     = replay_url,
