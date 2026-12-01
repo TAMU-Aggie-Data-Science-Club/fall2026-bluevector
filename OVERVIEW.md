@@ -337,6 +337,15 @@ graph now reaches that waypoint through Sri Lanka and the Andaman Sea (1.88× di
 around the Cape (1.22×, +1,778 nm). Both are recorded in `KNOWN_WIDE_PAIRS` as consequences of the
 prune, not as missing corridors — no crude OD pairs those waypoints.
 
+Two follow-ups on that ladder. **E532 came back** on request (Gulf of Oman → Arabian trunk, 884 nm,
+density 107.6, 92 % bright): it is the brightest of the five and duplicates the Gulf of Aden
+corridor, so it moves nothing — it is there as an alternate route if another Gulf lane is shut.
+**E013 went** (Arabian Sea → Sri Lanka, 1,268 nm, density 116.5): lit water, but zero tankers,
+because the model sends Arabian Sea traffic down the India West coast to Sri Lanka instead. Every
+junction keeps its other links, so the graph is still one component at 204 edges / 77 lanes; flow is
+bit-identical in all four scenarios, the GNN physics-conditional output is unchanged, and the price
+backtest moves inside noise (GNN-summary MAE 2.0342 → 2.0496, scenario impacts ≤ $0.0075).
+
 Sri Lanka → Gulf of Oman is a new lane (E534): 1,652 nm at mean density 138 with its whole length
 within 150 km of a bright track, replacing the 1,850 nm path via the Arabian Sea junction. The
 Arabian Sea still shows a fan of five junctions wired to each other, but each of those lanes already
