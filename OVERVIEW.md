@@ -313,6 +313,22 @@ runs at 80–100 % bright (E040 50, E041 39, E042 114, E273 181, E534 138 densit
 junctions close together in one basin, not lanes off the water; thinning it further means chaining the
 corridor instead of wiring every pair, which is a topology decision rather than a measurement one.
 
+The Cape junction moved onto the Cape. `J_cape_atlantic` sat at 35 S 15.5 E — density 8, three
+degrees west of the traffic the survey lights — so every lane that met there left the band. It is now
+at **34.5 S 18.5 E**, the 184-density cell where ships actually round Good Hope. E030's mean density
+18.4 → 30.7 (67 % → 85 % of it within 150 km of a bright track), E493 125.4 → 128.8 (94 % → 100 %),
+E035 36.7 → 40.1, and the Cape passage E007 shortens from 409 nm to 277 nm while brightening from
+71.2 to 108.1. The price is honest distance: E493 +157 nm, E035 +235 nm, E030 −14, E007 −132, so
+baseline barrel-miles rise 0.21 % (8.809 → 8.828 × 10¹¹) and voyage 18.633 → 18.672 days. GNN and
+price move inside retrain noise (physics-conditional within 1.9 %, GNN-summary price backtest MAE
+2.055 → 2.101 with direction match 0.514 → 0.571, scenario impacts ≤ $0.07).
+
+Syncing the edge endpoints to the node table also caught a pre-existing corruption: `nodes.csv` had
+`J_magellan_atlantic` at 68 S −68.6 E while `junctions.csv` and both of its edges had −51.6 S −68.0 E.
+The resync briefly wrote the wrong value into E052 (348 → 772 nm) and E479; the check that compares
+edge coordinates against the node table failed, and both files now say −51.6/−68.0 again (E052 348 nm,
+E479 1,460 nm).
+
 Off Angola (`J_angola`, 8.5 S 10 E) is gone too, with its two lanes (E033 Guinea 883 nm, E034 Cape
 Atlantic 1,612 nm). No connector ever attached to the junction, and the two lanes together (2,495 nm)
 were always beaten by the direct Gulf of Guinea → Cape Atlantic lane (2,305 nm), so the flow model
