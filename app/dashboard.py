@@ -1,9 +1,9 @@
-"""Blue Vector — Full-Globe Interactive Maritime Disruption Intelligence.
+"""Blue Vector — Interactive Maritime Disruption Intelligence.
 
 Architecture
 ------------
 * ``app/globe_template.py`` holds one self-contained deck.gl page. It is served
-  through ``st.iframe`` so the globe, the panels and their JavaScript all live
+  through ``st.iframe`` so the map, the panels and their JavaScript all live
   in the same document.
 * Route geometry comes from ``searoute`` (computed once per edge and cached).
   Connectors are drawn as straight lines: they are port-to-junction stubs of a
@@ -919,11 +919,11 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
     presets = preset_throttles(params)
     with st.sidebar:
         st.markdown("### ⚓ Blue Vector Controls")
-        st.caption("Fine-grained controls — the globe overlays are interactive too.")
+        st.caption("Fine-grained controls — the map overlays are interactive too.")
 
         if sim_mode == "custom":
             st.caption(
-                "Custom disruption mode — set the chokepoint throttles in the globe's "
+                "Custom disruption mode — set the chokepoint throttles in the map's "
                 "left panel, then press **Solve disruption**. Demand is the annual "
                 "Comtrade matrix, so this is one static solve, not a week of history."
             )
@@ -970,7 +970,7 @@ def render_sidebar(params: dict, sim_mode: str) -> dict:
                 default = float(st.session_state.get(state_key, throttles.get(key, 1.0)))
                 throttles[key] = st.slider(
                     label, 0.0, 1.0, default, SLIDER_STEP, key=state_key)
-            if st.form_submit_button("⚡ Apply & Update Globe", use_container_width=True):
+            if st.form_submit_button("⚡ Apply & Update Map", use_container_width=True):
                 # These sliders are the canonical chokepoint control, so applying
                 # them supersedes any per-edge override set from the globe.
                 st.session_state.edge_throttles = {}
@@ -1175,9 +1175,9 @@ def main() -> None:
     replay_payload = build_replay_payload(path_rows, replay_loaded)
     replay_url = replay_asset_url(replay_payload)
 
-    # The 2D comparison build: same page, same data, Web Mercator instead of the
-    # globe. Opt in with BV_MAP=2d so the default stays the globe.
-    view_mode = "map" if os.environ.get("BV_MAP", "").strip().lower() in {"2d", "map"} else "globe"
+    # The flat map is the default. The globe remains available for comparison:
+    # set BV_MAP=globe (or 3d) to render the same page in GlobeView.
+    view_mode = "globe" if os.environ.get("BV_MAP", "").strip().lower() in {"3d", "globe"} else "map"
 
     html = render_globe_html(
         paths          = path_rows,

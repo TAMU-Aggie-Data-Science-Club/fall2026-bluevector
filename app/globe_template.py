@@ -1,4 +1,4 @@
-"""Standalone deck.gl page for the Blue Vector globe.
+"""Standalone deck.gl page for the Blue Vector map.
 
 Why this exists
 ---------------
@@ -1840,7 +1840,7 @@ def render_globe_html(
     removed_edges: list[str],
     model_mode: str,
     scenario_key: str,
-    view_mode: str = "globe",
+    view_mode: str = "map",
     throttles: dict[str, float],
     ui_mode: str,
     custom_throttles: dict[str, float],
