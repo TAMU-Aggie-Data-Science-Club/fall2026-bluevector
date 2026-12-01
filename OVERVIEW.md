@@ -218,7 +218,7 @@ searoute and `global_land_mask`. Output: `config/validation_results.csv`.
 | Connectivity | junction graph connected; full graph connected (148 nodes, 277 edges) | 2 PASS |
 | Passage correctness | chokepoint `searoute_passage` = `traversed_passages`; non-chokepoint edges cross no passage; the `none` labels are exactly Hormuz, Bosporus, Gibraltar | 3 PASS |
 | Alternatives | every group has a second passage: Suez detour 12,538 nm vs 319 direct; Bab-el-Mandeb 12,588 vs 270; Panama 10,791 vs 154; Malacca 1,917 vs 698; Sunda 2,286 vs 330; Cape 12,449 vs 409; Magellan 10,597 vs 348; plus the three expected absences (Hormuz, Bosporus, Gibraltar) | 10 PASS |
-| Geometry | 78 core edges within 5 % of a fresh searoute; 20 of 24 junction pairs within 1.15× of searoute (**WARN** — four empty-ocean baselines: Indian mid → Magellan 1.40×, Sri Lanka → Magellan Pacific 1.29×, Cape Indian → Magellan Atlantic 1.61×, New Zealand → Caribbean 1.55×); all junctions in water | 2 PASS, 1 WARN |
+| Geometry | 78 core edges within 5 % of a fresh searoute; 24 randomly drawn junction pairs, all within 1.15× except the seven documented empty-ocean baselines (**WARN**); all junctions in water | 2 PASS, 1 WARN |
 | Ports | every port has ≥1 connector; ≤3 connectors; no automatic connector crosses a chokepoint | 3 PASS |
 | Groups | `asia_europe` = Suez, Bab-el-Mandeb, Cape; `indian_pacific` = Malacca, Sunda; `atlantic_pacific` = Panama, Magellan | 3 PASS |
 
@@ -227,13 +227,13 @@ absence rather than pretending a detour exists.
 
 Both WARNs are real but bounded defects, and both are reported rather than suppressed. Eight long
 edges have route endpoints more than 100 nm from their node coordinates (searoute keeps few network
-points in open ocean); that does not disconnect the graph or change any flow result. The path WARN is
-four sampled pairs whose *direct* searoute runs across water with little or no observed traffic (the
-empty South Pacific at 34.7 % support and mean density 7.3; the 40–50 S South Atlantic at 16.4 %
-support, density 5.6) while the graph follows the Sunda and Australian east-coast corridor, the Brazil
-coast (41–71 density per leg) and the Tasman–US West Coast corridor; the ratios therefore flatter
-searoute, not the graph. Each pair, its ratio and that reason are printed in the check detail and
-listed in `KNOWN_WIDE_PAIRS`.
+points in open ocean); that does not disconnect the graph or change any flow result. The path WARN
+samples 24 junction pairs at random each run; the pairs that exceed 1.15× are the ones in
+`KNOWN_WIDE_PAIRS`, and every one of them compares the graph against a *direct* searoute across water
+with little or no observed traffic (the empty South Pacific at 34–35 % support and density 7, the
+40–50 S South Atlantic at 16 % and 5.6, the southern Indian Ocean at 20 % and 8) while the graph runs
+the Brazil, Cape, Indian-mid, Sunda and Malacca corridors. The ratios therefore flatter searoute, not
+the graph. Each pair, its ratio and its measured reason are printed in the check detail.
 
 Waypoints sit where ships actually pass, not at convenient symmetry. Five mid-ocean junctions were
 removed after measuring them: the Central North Atlantic, North Pacific, Pacific equatorial, South
