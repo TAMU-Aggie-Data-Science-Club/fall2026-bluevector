@@ -326,24 +326,14 @@ def gnn_scenarios() -> set[str]:
         return set()
 
 
-@st.cache_data(show_spinner="Loading price model…")
-def load_price_impacts() -> pd.DataFrame | None:
-    path = PROCESSED_DIR / "brent_scenario_impacts.parquet"
-    if not path.exists():
-        return None
-    try:
-        return pd.read_parquet(path)
-    except Exception:
-        return None
-
-
 @st.cache_data(show_spinner=False)
 def load_brent_series() -> list | None:
-    """Weekly Brent, observed vs the model's one-week-ahead price.
+    """Weekly observed Brent: ``[week, price]`` for every EIA week.
 
-    Written by ``scripts/price/brent_model.py`` over the weeks the fit never saw, so
-    the card can show the model against the price it was trying to hit instead of
-    one number with no history. ``None`` when the export has not been built.
+    ``scripts/price/brent_model.py`` also writes a one-week-ahead prediction into the
+    export, but the dashboard no longer shows it: it has no skill over carrying last
+    week's price forward (52-week MAE $5.24 vs $5.22). The model remains a separate
+    deliverable; the card is the observation only.
     """
     path = PROCESSED_DIR / "brent_weekly_series.csv"
     if not path.exists():
@@ -352,12 +342,11 @@ def load_brent_series() -> list | None:
         df = pd.read_csv(path)
     except Exception:
         return None
-    if not {"week_ending", "observed", "predicted"} <= set(df.columns):
+    if not {"week_ending", "observed"} <= set(df.columns):
         return None
     rows = []
     for r in df.itertuples():
-        pred = None if pd.isna(r.predicted) else round(float(r.predicted), 2)
-        rows.append([str(r.week_ending)[:10], round(float(r.observed), 2), pred])
+        rows.append([str(r.week_ending)[:10], round(float(r.observed), 2)])
     return rows
 
 
@@ -1145,29 +1134,6 @@ def main() -> None:
             "No GNN predictions for this scenario in data/processed — showing the flow model."
         )
 
-    # Price model: exact scenario match only. Falling back to the baseline row
-    # would print a baseline estimate under a crisis scenario's name.
-    brent_data: dict | None = None
-    price_df = load_price_impacts()
-    if sim_mode != "custom" and price_df is not None:
-        col = next((c for c in ("week_or_scenario_id", "scenario_id")
-                    if c in price_df.columns), None)
-        if col is not None:
-            row = price_df[price_df[col] == scenario_key]
-            if not row.empty:
-                r = row.iloc[0]
-
-                def _safe(c: str) -> float | None:
-                    v = r.get(c)
-                    return float(v) if v is not None and pd.notna(v) else None
-
-                brent_data = {
-                    "pred_brent_mean":     _safe("pred_brent_mean"),
-                    "pred_brent_lower_90": _safe("pred_brent_lower_90"),
-                    "pred_brent_upper_90": _safe("pred_brent_upper_90"),
-                    "delta_brent_mean":    _safe("delta_brent_mean"),
-                }
-
     gnn_note_html = ""
     if not gnn_available:
         if sim_mode == "custom":
@@ -1218,7 +1184,6 @@ def main() -> None:
         ports          = port_rows,
         junctions      = junction_rows,
         kpis           = kpis,
-        brent_data     = brent_data,
         brent_series   = load_brent_series(),
         removed_edges  = closed_edges,
         model_mode     = "gnn" if use_gnn else "flow",

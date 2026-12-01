@@ -156,24 +156,12 @@ html, body {
 .brent-unit  { font-size:11px; font-weight:800; color:#ca8a04; letter-spacing:0; }
 .brent-spark { display:block; margin-top:6px; overflow:visible; }
 .brent-spark text { font-family: inherit; }
-/* One week, two numbers: the observation the model is scored against sits beside it. */
+/* The observed EIA weekly average for one week, with its recent history. */
 .brent-week { font-size:8.5px; font-weight:700; color:#64748b; letter-spacing:.05em;
   text-transform:uppercase; }
-.brent-pair { display:flex; gap:6px; margin-top:3px; }
-.brent-col  { flex:1; min-width:0; }
-.brent-col-label { font-size:8px; font-weight:800; letter-spacing:.07em; color:#475569;
-  text-transform:uppercase; }
-.brent-num  { font-size:17px; font-weight:900; color:#f1f5f9; line-height:1.15;
-  font-variant-numeric:tabular-nums; }
-.brent-num.pred { color:#facc15; }
-.brent-band { font-size:9px; color:#64748b; margin-top:1px; }
+.brent-num  { font-size:21px; font-weight:900; color:#f1f5f9; line-height:1.15;
+  font-variant-numeric:tabular-nums; margin-top:3px; }
 .brent-caption { font-size:8px; line-height:1.45; color:#334155; margin-top:3px; }
-.brent-next { margin-top:7px; padding-top:7px; border-top:1px solid rgba(250,204,21,.18); }
-.brent-next-head { font-size:8px; font-weight:800; letter-spacing:.06em; color:#64748b;
-  text-transform:uppercase; }
-.brent-next-value { font-size:13px; font-weight:900; color:#facc15; margin-top:1px; }
-.brent-next-value span { font-size:9px; font-weight:600; color:#64748b; }
-.brent-next-delta { font-size:9px; color:#f97316; margin-top:1px; }
 
 /* ── Popup ────────────────────────────────────────────────────────────────── */
 #bv-popup {
@@ -562,8 +550,7 @@ var REPLAY_SEEK = @@REPLAY_SEEK@@;
 // `metric` is what the colours mean — 'util' is the legend's bands, 'flow' is each edge
 // against its own pre-crisis mean — and survives a frame because it is a reading, not a time.
 var bvRp      = { on: false, mode: 'weekly', i: 0, metric: 'util', timer: null };
-var BRENT     = @@BRENT@@;
-// Weekly Brent, observed against the model's one-week-ahead price: [week, observed, predicted].
+// Weekly Brent, observed only: [week, observed].
 var BRENT_SERIES = @@BRENT_SERIES@@;
 var REMOVED   = @@REMOVED@@;
 var MODEL     = "@@MODEL@@";
@@ -1155,47 +1142,13 @@ function bvRenderBrent() {
   }
   var row = hit.row;
   var obs = parseFloat(row[1]);
-  var pred = (row[2] === null || row[2] === undefined) ? null : parseFloat(row[2]);
-  var nPred = 0, sumErr = 0;
-  BRENT_SERIES.forEach(function (r) {
-    if (r[2] === null || r[2] === undefined) return;
-    sumErr += Math.abs(parseFloat(r[2]) - parseFloat(r[1]));
-    nPred += 1;
-  });
-  var mae = nPred ? (sumErr / nPred).toFixed(2) : null;
-
   var html = '<h3>Brent Price</h3><div class="brent-box">' +
     '<div class="brent-week">Week ending ' + row[0] + '</div>' +
-    '<div class="brent-pair">' +
-      '<div class="brent-col"><div class="brent-col-label">Actual</div>' +
-        '<div class="brent-num">$' + obs.toFixed(2) + '</div></div>' +
-      '<div class="brent-col"><div class="brent-col-label">Predicted</div>' +
-        '<div class="brent-num pred">' +
-          (pred === null ? '—' : '$' + pred.toFixed(2)) + '</div></div>' +
-    '</div>' +
-    (pred === null
-      ? '<div class="brent-band">Model prediction starts 2025-11-07</div>'
-      : (mae ? '<div class="brent-band">Mean miss $' + mae + ' over ' + nPred + ' weeks</div>' : '')) +
+    '<div class="brent-num">$' + obs.toFixed(2) + '</div>' +
     bvBrentChart(hit.i) +
-    '<div class="brent-caption">EIA weekly Brent vs model one week ahead · Ridge on lagged price + Suez share</div>';
-
-  if (!bvRp.on && UI_MODE !== 'custom' && BRENT && BRENT.pred_brent_mean != null) {
-    var last = BRENT_SERIES[BRENT_SERIES.length - 1];
-    var dt = new Date(last[0] + 'T00:00:00Z');
-    dt.setUTCDate(dt.getUTCDate() + 7);
-    var ahead = dt.toISOString().slice(0, 10);
-    var d = BRENT.delta_brent_mean;
-    var ds = (d === null || d === undefined) ? null
-      : (d >= 0 ? '+' : '') + parseFloat(d).toFixed(1);
-    html += '<div class="brent-next">' +
-      '<div class="brent-next-head">Scenario · week ending ' + ahead + '</div>' +
-      '<div class="brent-next-value">$' + parseFloat(BRENT.pred_brent_mean).toFixed(1) +
-        '<span> 90% $' + parseFloat(BRENT.pred_brent_lower_90).toFixed(1) +
-        ' – $' + parseFloat(BRENT.pred_brent_upper_90).toFixed(1) + '</span></div>' +
-      (ds ? '<div class="brent-next-delta">Δ baseline ' + ds + ' $/bbl</div>' : '') +
-      '</div>';
-  }
-  bvSetEl('bv-brent', html + '</div>');
+    '<div class="brent-caption">EIA weekly average Brent · observed</div>' +
+  '</div>';
+  bvSetEl('bv-brent', html);
 }
 
 // 52 weeks ending at the selected week. Hand-drawn: the panel is 190 px wide and a chart
@@ -1209,7 +1162,6 @@ function bvBrentChart(endIdx) {
   var vals = [];
   pts.forEach(function (r) {
     if (isFinite(r[1])) vals.push(parseFloat(r[1]));
-    if (r[2] !== null && r[2] !== undefined && isFinite(r[2])) vals.push(parseFloat(r[2]));
   });
   if (vals.length < 2) return '';
   var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
@@ -1234,11 +1186,9 @@ function bvBrentChart(endIdx) {
            '" r="2.4" fill="' + color + '"/>';
   };
   return '<svg class="brent-spark" viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" ' +
-    'role="img" aria-label="Weekly Brent: actual against the model one week ahead">' +
+    'role="img" aria-label="Weekly Brent, observed">' +
     '<path d="' + path(1) + '" fill="none" stroke="#60a5fa" stroke-width="1.5" opacity=".8"/>' +
-    '<path d="' + path(2) + '" fill="none" stroke="#facc15" stroke-width="1.2" ' +
-      'stroke-dasharray="3 2" opacity=".85"/>' +
-    dot(1, '#60a5fa') + dot(2, '#facc15') +
+    dot(1, '#60a5fa') +
     '<text x="0" y="' + (H - 1) + '" fill="#334155" font-size="7">' + pts[0][0] + '</text>' +
     '<text x="' + (W - R) + '" y="' + (H - 1) + '" fill="#334155" font-size="7" ' +
       'text-anchor="end">' + pts[n - 1][0] + '</text>' +
@@ -1886,7 +1836,6 @@ def render_globe_html(
     ports: list[dict],
     junctions: list[dict],
     kpis: dict,
-    brent_data: dict | None,
     brent_series: list | None = None,
     removed_edges: list[str],
     model_mode: str,
@@ -1913,7 +1862,6 @@ def render_globe_html(
         "@@PORTS@@": json.dumps(ports),
         "@@JUNCTIONS@@": json.dumps(junctions),
         "@@KPI@@": json.dumps(kpis),
-        "@@BRENT@@": json.dumps(brent_data or {}),
         "@@BRENT_SERIES@@": json.dumps(brent_series or []),
         "@@REMOVED@@": json.dumps(list(removed_edges)),
         "@@MODEL@@": model_mode,
