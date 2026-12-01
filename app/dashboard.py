@@ -202,6 +202,27 @@ def load_density_basemap() -> str:
 # ---------------------------------------------------------------------------
 # Data loading
 # ---------------------------------------------------------------------------
+def _rounded_route(coords, passes=6):
+    """Round searoute's grid vertices so an edge draws as a curve, not a staircase.
+
+    Lanes get this from scripts/graph/build_lane_geometry.py; chokepoints and connectors are
+    routed live, so they take the same helper here. Points closer than 5 km are dropped, which
+    is what removes the little hooks a live route leaves at its ends.
+    """
+    try:
+        import numpy as np
+        from scripts.graph.build_lane_geometry import simplify, smooth_path
+
+        if len(coords) < 5:
+            return coords
+        lat = np.array([c[1] for c in coords], dtype=float)
+        lon = np.array([c[0] for c in coords], dtype=float)
+        s_lat, s_lon = smooth_path(lat, lon, passes)
+        return simplify(s_lat, s_lon, every=1, min_km=5.0)
+    except Exception:  # a missing raster/routing dep must not stop the map loading
+        return coords
+
+
 @st.cache_data(show_spinner="Loading maritime network…")
 def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
     nodes = pd.read_csv(CONFIG_DIR / "nodes.csv")
@@ -238,7 +259,7 @@ def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
                     [float(row.to_lon),   float(row.to_lat)],
                     units="naut", restrictions=["northwest"], append_orig_dest=True,
                 )
-                segs = split_antimeridian(feat["geometry"]["coordinates"])
+                segs = split_antimeridian(_rounded_route(feat["geometry"]["coordinates"]))
             except Exception as exc:  # last resort only; all 279 edges route today
                 print(f"route_segments: {row.edge_id} not routed ({exc}); drawn straight",
                       file=sys.stderr)

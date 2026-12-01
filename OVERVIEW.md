@@ -304,7 +304,20 @@ the dashboard draws and the audits measure. Mean lane density rises 106.4 → 10
 113.0, lanes above 100: 48 → 50) across 7 moved lanes; the other 76 were left where searoute put them
 because the snap did not beat them on raw density, so nothing was made worse. `length_nm` stays
 searoute's network distance — it is the flow model's cost input and what check 5a verifies — while the
-drawn line is a median 3.7 % longer because it includes the endpoint-to-network legs.
+drawn line is a median 1.0 % longer because it includes the endpoint-to-network legs.
+
+Snapping fixes *where* a lane runs, not how it is drawn: searoute joins its network points with
+straight legs, so a lane arrived as a chain of kinks at whatever angle the grid gave. The same script
+now rounds the path — a [1,2,1]/4 smoothing pass over the 20 km samples, endpoints pinned, land
+always avoided — and each lane takes the strongest rounding (2–16 passes) whose drawn line keeps
+≥98 % of its density, so an open-ocean crossing comes out as a curve while a coastal lane stays put.
+Turning per 100 nm across the 82 lanes falls 25.1° → 17.9° (median per lane 17.2° → 12.5°), bends of
+25° or more 226 → 162, with per-lane drawn density flat — measured on the drawn line with the same
+sampler both times, the median lane is 1.001 × its old density, 14 lanes gain more than 2 % and one
+loses more than 2 % (E025 141.8 → 141.1). Vertices closer than 5 km are dropped too, which removes the little hooks a tapered end used
+to leave at a junction. Chokepoints and connectors are routed live in the dashboard rather than
+stored, so `app/dashboard.py` applies the same two helpers to them; on the ten chokepoints mean turn
+angles drop by a third to two thirds (E004 34.9° → 2.6°, E003 46.0° → 13.9°).
 
 Sri Lanka → Gulf of Oman is a new lane (E534): 1,652 nm at mean density 138 with its whole length
 within 150 km of a bright track, replacing the 1,850 nm path via the Arabian Sea junction. The

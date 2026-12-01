@@ -16,15 +16,19 @@ Method, per lane:
      jittering, taper them to zero at both ends so the lane still meets its
      junctions, and drop any point that would fall on land;
   4. keep the snapped line only if it is denser than searoute's: otherwise the
-     original path is kept, so no lane is made worse by this pass.
+     original path is kept, so no lane is made worse by this pass;
+  5. round the result. searoute joins its network points with straight legs, so a
+     lane arrives as a chain of kinks; a [1,2,1]/4 smoothing pass turns each kink
+     into a bend (endpoints pinned, land avoided) and each lane takes the strongest
+     rounding that keeps its drawn line within 2 % of the density it had.
 
 Outputs
   config/lane_geometry.json   {edge_id: [[lon, lat], ...]} for every lane, drawn
                               by app/dashboard.py and measured by the audits.
-  config/edges.csv            length_nm / transit days for each lane recomputed
-                              from the drawn line, because the lane now travels
-                              the distance it draws.
-  config/edges_core.csv       same length update for junction-to-junction lanes.
+
+edge lengths are deliberately left alone: length_nm is the flow model's cost input
+and the thing graph_validation check 5a verifies, so the drawn-vs-network gap is
+reported rather than silently written back.
 
 No scipy: the box blur is a cumulative-sum filter and the path work is numpy.
 """
@@ -53,6 +57,8 @@ PULL_PER_STEP = 0.05      # per OFFSET_STEP_KM, keeps a lane near its own route
 SMOOTH_SAMPLES = 21       # ~420 km of path: bends, does not jitter
 TAPER_SAMPLES = 8         # ends stay put so the lane meets its junction
 MAX_LENGTH_GROWTH = 0.06  # a snapped line may not be more than 6% longer
+PATH_SMOOTH_PASSES = 16   # [1,2,1]/4 passes over the resampled path: ~640 km of rounding
+PATH_SMOOTH_MIN_DENSITY = 0.98  # a rounded line may not lose more than 2% of its density
 NM_PER_KM = 0.539957
 
 
@@ -137,14 +143,67 @@ def snap(lat, lon, smooth):
     return out_lat, out_lon, int(on_land.sum())
 
 
+def smooth_path(lat, lon, passes=PATH_SMOOTH_PASSES):
+    """Round searoute's grid vertices into a curve.
+
+    searoute joins its network points with straight legs, so a lane arrives as a chain of kinks at
+    whatever angle the grid happened to give. A [1,2,1]/4 pass over the resampled path turns each
+    kink into a bend; the endpoints stay exactly where the junctions are, and any point that would
+    end up on land keeps its unsmoothed position. Longitude is unwrapped first so a lane crossing
+    the dateline does not average +179 with -179.
+    """
+    if len(lat) < 5:
+        return lat, lon
+    cosl = max(math.cos(math.radians(float(np.mean(lat)))), 1e-3)
+    lon_unwrapped = np.degrees(np.unwrap(np.radians(lon)))
+    x = lon_unwrapped * cosl
+    y = lat.astype(float).copy()
+    for _ in range(passes):
+        nx_ = x.copy()
+        ny_ = y.copy()
+        nx_[1:-1] = 0.25 * x[:-2] + 0.5 * x[1:-1] + 0.25 * x[2:]
+        ny_[1:-1] = 0.25 * y[:-2] + 0.5 * y[1:-1] + 0.25 * y[2:]
+        x, y = nx_, ny_
+    out_lon = ((x / cosl + 180.0) % 360.0) - 180.0
+    out_lat = y
+    on_land = np.array([globe.is_land(float(a), float(b)) for a, b in zip(out_lat, out_lon)])
+    out_lat[on_land] = lat[on_land]
+    out_lon[on_land] = lon[on_land]
+    return out_lat, out_lon
+
+
+def line_density(line, grid):
+    """Mean density of the polyline that is actually drawn, sampled every 5 km."""
+    lats, lons = [], []
+    for (x1, y1), (x2, y2) in zip(line, line[1:]):
+        n = max(1, int(haversine_km(y1, x1, y2, x2) / 5.0))
+        for k in range(n):
+            f = k / n
+            lats.append(y1 + (y2 - y1) * f)
+            lons.append(x1 + (x2 - x1) * f)
+    return path_density(np.array(lats), np.array(lons), grid)
+
+
 def path_km(lat, lon):
     return float(sum(haversine_km(a, b, c, d) for a, b, c, d in zip(lat, lon, lat[1:], lon[1:])))
 
 
-def simplify(lat, lon, every=4):
-    keep_lat = np.concatenate([lat[::every], [lat[-1]]])
-    keep_lon = np.concatenate([lon[::every], [lon[-1]]])
-    return [[round(float(lo), 4), round(float(la), 4)] for la, lo in zip(keep_lat, keep_lon)]
+def simplify(lat, lon, every=4, min_km=5.0):
+    """Thin to every `every`-th point, dropping vertices closer than `min_km`.
+
+    A taper or a land guard can leave two samples a few hundred metres apart, and a polyline
+    vertex that close to its neighbour is a visible hook at high zoom: it turns tens of degrees
+    over water the lane has not traveled. Those are dropped; the endpoints are kept.
+    """
+    keep = [(float(lat[0]), float(lon[0]))]
+    for la, lo in zip(lat[::every], lon[::every]):
+        if haversine_km(keep[-1][0], keep[-1][1], float(la), float(lo)) >= min_km:
+            keep.append((float(la), float(lo)))
+    if haversine_km(keep[-1][0], keep[-1][1], float(lat[-1]), float(lon[-1])) >= 1.0:
+        keep.append((float(lat[-1]), float(lon[-1])))
+    else:
+        keep[-1] = (float(lat[-1]), float(lon[-1]))
+    return [[round(lo, 4), round(la, 4)] for la, lo in keep]
 
 
 def main() -> None:
@@ -157,7 +216,7 @@ def main() -> None:
 
     geometry, lengths = {}, {}
     improved = kept = 0
-    print(f"{'edge':7s} {'nm':>7s} {'dens before':>11s} {'after':>7s} {'shift km':>8s} {'grew':>7s}")
+    print(f"{'edge':7s} {'nm':>7s} {'dens before':>11s} {'after':>7s} {'shift km':>8s} {'grew':>7s} {'round':>6s}")
     for row in edges[edges.edge_type == "lane"].itertuples():
         key = f"{row.edge_id}|{float(row.from_lat):.4f},{float(row.from_lon):.4f}|{float(row.to_lat):.4f},{float(row.to_lon):.4f}|lanes"
         coords = src.get(key)
@@ -182,14 +241,24 @@ def main() -> None:
             after = before
             shift = 0.0
             kept += 1
-        line = simplify(lat, lon)
+        # round the kinks searoute left behind; each lane takes the strongest rounding that keeps
+        # it on its band, so an open-ocean crossing comes out as a curve and a coastal one stays put
+        base_line = simplify(lat, lon)
+        base_drawn = line_density(base_line, green)
+        line, passes = base_line, 0
+        for p in (PATH_SMOOTH_PASSES, 12, 8, 6, 4, 2):
+            t_lat, t_lon = smooth_path(lat, lon, p)
+            cand = simplify(t_lat, t_lon, every=2 if p >= 8 else 4)
+            if line_density(cand, green) >= base_drawn * PATH_SMOOTH_MIN_DENSITY:
+                line, passes = cand, p
+                break
         geometry[row.edge_id] = line
         # length of the line that is actually drawn
         nm = 0.0
         for (x1, y1), (x2, y2) in zip(line, line[1:]):
             nm += haversine_km(y1, x1, y2, x2) * NM_PER_KM
         lengths[row.edge_id] = nm
-        print(f"{row.edge_id:7s} {nm:7.0f} {before:11.1f} {after:7.1f} {shift:8.0f} {grew:7.1%}")
+        print(f"{row.edge_id:7s} {nm:7.0f} {before:11.1f} {after:7.1f} {shift:8.0f} {grew:7.1%} {passes:6d}")
 
     (CONFIG / "lane_geometry.json").write_text(json.dumps(geometry, separators=(",", ":")))
     print(f"\n{improved} lanes moved onto a denser band, {kept} kept searoute's path")
