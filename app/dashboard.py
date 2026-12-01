@@ -352,10 +352,10 @@ def load_hormuz_data() -> pd.DataFrame | None:
 # ---------------------------------------------------------------------------
 # Colour helpers
 # ---------------------------------------------------------------------------
-# TEMPORARY diagnostic overlay, asked for to eyeball the dead part of the graph: edges that draw
-# but carry no traffic, and the junctions that exist only to hold them together. Set to False (or
-# delete this block, DEAD_COLOR and dead_graph_marks) to go back to the normal colouring.
-MARK_DEAD_TRAFFIC = True
+# Diagnostic overlay: paints lanes, chokepoints and junctions that carry no traffic in the baseline
+# run purple. Switched off now that the dead edges have been reviewed and kept; set it back to True
+# to re-inspect (DEAD_COLOR, dead_graph_marks and the legend row below all follow this flag).
+MARK_DEAD_TRAFFIC = False
 QUIET_TRANSITS = 0.5              # tankers/week on the baseline under which an edge counts as dead
 DEAD_COLOR = [168, 85, 247, 235]  # purple, so it cannot be read as a utilisation band
 
@@ -619,16 +619,18 @@ LEGEND_ITEMS = [
     ("High (70–95%)",                "#f97316"),
     ("Congested / Throttled (>95%)", "#ef4444"),
     ("Closed / Removed",             "#3c3c50"),
-    ("No traffic in baseline (temp)", "#a855f7"),
 ]
 
 
 def legend_html() -> str:
+    items = list(LEGEND_ITEMS)
+    if MARK_DEAD_TRAFFIC:
+        items.append(("No traffic in baseline (temp)", "#a855f7"))
     return "".join(
         f'<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">'
         f'<div style="width:28px;height:3px;border-radius:2px;background:{c}"></div>'
         f'<span style="font-size:11px;color:#94a3b8">{label}</span></div>'
-        for label, c in LEGEND_ITEMS
+        for label, c in items
     )
 
 
