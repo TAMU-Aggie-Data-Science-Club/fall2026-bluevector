@@ -59,6 +59,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config"
 CACHE = ROOT / "data/interim/shipping_density_z4.npz"
 GEOM_CACHE = ROOT / "data/interim/edge_geometry_searoute.json"
+LANE_GEOM = ROOT / "config/lane_geometry.json"   # band-snapped lines the map draws
 OUT = ROOT / "data/interim/lane_geometry_validation.csv"
 
 TILE_URL = ("https://tiles.arcgis.com/tiles/nzS0F0zdNLvs7nc8/arcgis/rest/services/"
@@ -141,6 +142,9 @@ def route_coords(lat1, lon1, lat2, lon2) -> list[list[float]]:
 
 
 def geometry_for(edges: pd.DataFrame, refresh: bool = False) -> dict[str, list[list[float]]]:
+    # Band-snapped geometry wins when it exists: the audit must measure the line the map
+    # draws, not the searoute line it replaced. scripts/graph/build_lane_geometry.py owns it.
+    band = json.loads(LANE_GEOM.read_text()) if LANE_GEOM.exists() else {}
     cache: dict[str, list[list[float]]] = {}
     if GEOM_CACHE.exists() and not refresh:
         cache = json.loads(GEOM_CACHE.read_text())
@@ -153,7 +157,7 @@ def geometry_for(edges: pd.DataFrame, refresh: bool = False) -> dict[str, list[l
             cache[key] = route_coords(float(row.from_lat), float(row.from_lon),
                                       float(row.to_lat), float(row.to_lon))
             changed = True
-        out[row.edge_id] = cache[key]
+        out[row.edge_id] = band.get(row.edge_id) or cache[key]
     if changed:
         GEOM_CACHE.parent.mkdir(parents=True, exist_ok=True)
         GEOM_CACHE.write_text(json.dumps(cache))

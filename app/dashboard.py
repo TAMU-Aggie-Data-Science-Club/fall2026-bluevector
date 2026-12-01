@@ -214,9 +214,16 @@ def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
     except ImportError:
         pass
 
+    # Band-snapped lane geometry wins over a fresh searoute: scripts/graph/build_lane_geometry.py
+    # slides each lane onto the corridor the AIS raster lights, which is what the map should show.
+    band_path = CONFIG_DIR / "lane_geometry.json"
+    band_geometry = json.loads(band_path.read_text()) if band_path.exists() else {}
+
     segs_list = []
     for row in edges.itertuples():
         segs = None
+        if row.edge_id in band_geometry:
+            segs = split_antimeridian(band_geometry[row.edge_id])
         # Every edge follows searoute's own sea lanes, connectors included: drawing a
         # port-to-junction link as a straight chord put 25 of the 200 connectors off real
         # traffic (worst 17 % of the line supported, against 99-100 % when routed), and a
@@ -224,7 +231,7 @@ def load_network() -> tuple[pd.DataFrame, pd.DataFrame]:
         # append_orig_dest keeps each node's real coordinate as the first and last point, so
         # the line starts and ends at the port/junction and follows the lanes in between
         # instead of stopping at the network point searoute snapped it to.
-        if sr_mod is not None:
+        if not segs and sr_mod is not None:
             try:
                 feat = sr_mod.searoute(
                     [float(row.from_lon), float(row.from_lat)],

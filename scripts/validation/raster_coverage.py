@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DENSITY = ROOT / "data/interim/shipping_density_z4.npz"
 EDGES = ROOT / "config/edges.csv"
 GEOMETRY = ROOT / "data/interim/edge_geometry_searoute.json"
+LANE_GEOMETRY = ROOT / "config/lane_geometry.json"   # band-snapped lines the map draws
 OUT = ROOT / "data/interim/raster_coverage.csv"
 
 SIZE = 4096               # raster is SIZE x SIZE (z4, 10 km per pixel at the equator)
@@ -137,11 +138,12 @@ def main() -> None:
                 mass[i, j] = float(px[px >= BRIGHT].sum())
 
     edges = pd.read_csv(EDGES)
-    geometry = json.loads(GEOMETRY.read_text())
+    geometry = json.loads(GEOMETRY.read_text()) if GEOMETRY.exists() else {}
+    band = json.loads(LANE_GEOMETRY.read_text()) if LANE_GEOMETRY.exists() else {}
     covered = np.zeros_like(lit)
     for e in edges[edges.edge_type == "lane"].itertuples():
         key = f"{e.edge_id}|{e.from_lat:.4f},{e.from_lon:.4f}|{e.to_lat:.4f},{e.to_lon:.4f}|lanes"
-        coords = geometry.get(key) or [[e.from_lon, e.from_lat], [e.to_lon, e.to_lat]]
+        coords = band.get(e.edge_id) or geometry.get(key) or [[e.from_lon, e.from_lat], [e.to_lon, e.to_lat]]
         for lat, lon in path_points(coords):
             i, j = int(math.floor(lat)) - LAT_MIN, int(math.floor(lon)) + 180
             if 0 <= i < nlat and 0 <= j < 360:
