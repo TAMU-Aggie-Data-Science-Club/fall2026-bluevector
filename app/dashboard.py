@@ -1171,13 +1171,13 @@ def main() -> None:
     if not gnn_available:
         if sim_mode == "custom":
             gnn_note_html = (
-                '<div class="bv-note">The GNN is trained on the calibrated scenarios and '
-                'has no prediction for a custom disruption — showing the flow model.</div>'
+                '<div class="bv-note">The GNN is pretrained on solver disruptions, but the '
+                'app ships precomputed predictions only — showing the flow model.</div>'
             )
         elif gnn_scenarios():
             gnn_note_html = (
-                '<div class="bv-note">The GNN is trained on the three historical shocks '
-                'and has no predictions for this scenario — showing the flow model.</div>'
+                '<div class="bv-note">No precomputed GNN prediction for this scenario — '
+                'showing the flow model.</div>'
             )
         else:
             gnn_note_html = (
