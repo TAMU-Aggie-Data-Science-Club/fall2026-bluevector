@@ -813,7 +813,7 @@ NumPy Ridge predicts a correction to lagged price from lagged price, price-avera
 | PyDeck map by default; Kepler.gl toggle with preconfigured layers | built |
 | 9 chokepoint throttle sliders + 6 presets | built |
 | Live call to `scenario_engine.run_scenario` when `od_matrix.csv` exists; analytical fallback otherwise | built |
-| KPIs: chokepoint transits, rerouted mb/d, extra days, Suez share, stranded volume | built |
+| KPIs: chokepoint transits, rerouted mb/week, extra days, Suez share, stranded volume | built |
 | Chokepoint table: throttle, transits, delta, utilization, free-flow and delay days | built |
 | Edge colouring: red when throttled, gold when utilization > 0.95, blue lanes | built (chokepoints only) |
 | Remove any port or edge with instant re-solve | **not built** (chokepoint sliders only) |

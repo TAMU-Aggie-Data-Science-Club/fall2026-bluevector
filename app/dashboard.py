@@ -452,7 +452,7 @@ def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
             ])
             labels.append(str(krow.period))
             kpis.append([
-                int(krow.cp_transits), float(krow.rerouted_mbd), float(krow.extra_days),
+                int(krow.cp_transits), float(krow.rerouted_mbw), float(krow.extra_days),
                 float(krow.suez_share_pct), float(krow.stranded_mbd),
                 float(krow.barrel_miles_pct),
             ])
@@ -468,7 +468,7 @@ def build_replay_payload(path_rows: list[dict], loaded) -> dict:
     frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
     twice and both halves must carry the edge's value, and the map build re-sorts
     ``PATHS``, so a value's position is the row's ``ri``, not its array index.
-    ``kpis`` is [crossings, rerouted mb/d, extra days, Suez share, stranded mb/d,
+    ``kpis`` is [crossings, rerouted mb/week, extra days, Suez share, stranded mb/d,
     barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
     """
     if not loaded or not path_rows:
@@ -724,10 +724,12 @@ def closed_edge_ids(edges: pd.DataFrame, throttles: dict) -> list[str]:
 # KPI helpers
 # ---------------------------------------------------------------------------
 def compute_kpis(scen_df: pd.DataFrame, summary: dict) -> dict:
-    rerouted_mbd = 0.0
+    # Rerouted flow is added corridor volume, and the solver already works in barrels per
+    # week, so the card reads that weekly total instead of a per-day rate derived from it.
+    rerouted_mbw = 0.0
     if "delta_volume_bbl" in scen_df.columns:
-        rerouted_mbd = float(
-            scen_df.loc[scen_df["delta_volume_bbl"] > 0, "delta_volume_bbl"].sum() / 7.0 / 1e6
+        rerouted_mbw = float(
+            scen_df.loc[scen_df["delta_volume_bbl"] > 0, "delta_volume_bbl"].sum() / 1e6
         )
     stranded_mbd = float(summary.get("stranded_barrels",  0.0) / 7.0 / 1e6)
     cp_transits  = 0.0
@@ -739,7 +741,7 @@ def compute_kpis(scen_df: pd.DataFrame, summary: dict) -> dict:
     suez_share   = float(summary.get("suez_tanker_share", 0.0)) * 100.0
     return {
         "cp_transits":    int(round(cp_transits)),
-        "rerouted_mbd":   round(rerouted_mbd, 2),
+        "rerouted_mbw":   round(rerouted_mbw, 1),
         "extra_days":     round(extra_days,   1),
         "suez_share_pct": round(suez_share,   1),
         "stranded_mbd":   round(stranded_mbd, 2),

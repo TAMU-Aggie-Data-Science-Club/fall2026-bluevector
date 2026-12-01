@@ -411,7 +411,7 @@ html, body {
 
 <!-- Right panel -->
 <div class="bv-panel" id="bv-right">
-  <h2>📊&nbsp; Live Metrics</h2>
+  <h2 id="bv-kpi-title">📊&nbsp; Live Metrics</h2>
   <div id="bv-kpis"></div>
   <div id="bv-brent"></div>
 </div>
@@ -944,25 +944,30 @@ function bvRenderKPIs() {
   var warn = function (v) { return v > 3 ? 'kpi-crit' : v > 1 ? 'kpi-warn' : ''; };
   // A replay frame carries its own five numbers; live mode reads the scenario solve.
   var K = bvKpiView();
+  // The five numbers belong to a frame while the player is drawing one, so the heading
+  // says which frame rather than calling a replay week "live".
+  var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
+  bvSetEl('bv-kpi-title',
+    (f && f.label) ? '📊&nbsp; Replay · ' + f.label : '📊&nbsp; Live Metrics');
   bvSetEl('bv-kpis',
     '<div class="kpi"><div class="kpi-label">Chokepoint Crossings</div>' +
     '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
     '<div class="kpi-sub">tanker transits / week</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Rerouted Flow</div>' +
-    '<div class="kpi-value">' + K.rerouted_mbd + '</div>' +
-    '<div class="kpi-sub">mb/d added corridor traffic</div></div>' +
+    '<div class="kpi-value">' + K.rerouted_mbw + '</div>' +
+    '<div class="kpi-sub">mb/week added corridor traffic</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Extra Delay</div>' +
     '<div class="kpi-value ' + warn(K.extra_days) + '">' +
     (K.extra_days >= 0 ? '+' : '') +
     '<span style="font-size:14px">' + K.extra_days + '</span> d</div>' +
-    '<div class="kpi-sub">Cape detour + BPR queue</div></div>' +
+    '<div class="kpi-sub">avg voyage days/bbl vs baseline</div></div>' +
 
-    '<div class="kpi"><div class="kpi-label">Suez / (Suez+Cape) Share</div>' +
+    '<div class="kpi"><div class="kpi-label">Suez Europe–Asia Share</div>' +
     '<div class="kpi-value">' + K.suez_share_pct +
     '<span style="font-size:12px">%</span></div>' +
-    '<div class="kpi-sub">Europe–Asia routing split</div></div>' +
+    '<div class="kpi-sub">Suez ÷ (Suez + Cape) tankers</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Stranded Volume</div>' +
     '<div class="kpi-value ' + (K.stranded_mbd > 0.5 ? 'kpi-crit' : '') + '">' +
@@ -1404,7 +1409,7 @@ function bvKpiView() {
   var f = bvFrameFor(bvRp.mode, bvRp.i);
   if (!f || !f.kpi.length) return KPI;
   return {
-    cp_transits: f.kpi[0], rerouted_mbd: f.kpi[1], extra_days: f.kpi[2],
+    cp_transits: f.kpi[0], rerouted_mbw: f.kpi[1], extra_days: f.kpi[2],
     suez_share_pct: f.kpi[3], stranded_mbd: f.kpi[4]
   };
 }

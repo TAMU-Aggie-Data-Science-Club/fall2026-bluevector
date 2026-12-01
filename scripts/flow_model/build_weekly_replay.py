@@ -84,13 +84,14 @@ def frames(weekly: pd.DataFrame, ref: dict[str, float]) -> list[tuple[str, str, 
 
 def kpis(edge_flows: pd.DataFrame, summary: dict) -> dict:
     """The same five numbers the globe shows live, plus the barrel-mile change."""
-    rerouted_mbd = float(
-        edge_flows.loc[edge_flows["delta_volume_bbl"] > 0, "delta_volume_bbl"].sum() / 7.0 / 1e6
+    # Added corridor volume, in the barrels-per-week the solver works in (not a daily rate).
+    rerouted_mbw = float(
+        edge_flows.loc[edge_flows["delta_volume_bbl"] > 0, "delta_volume_bbl"].sum() / 1e6
     )
     cp = edge_flows[edge_flows["edge_type"] == "chokepoint"]["tanker_transits"].sum()
     return {
         "cp_transits": int(round(float(cp))),
-        "rerouted_mbd": round(rerouted_mbd, 2),
+        "rerouted_mbw": round(rerouted_mbw, 1),
         "extra_days": round(float(summary.get("extra_voyage_days", 0.0)), 1),
         "suez_share_pct": round(float(summary.get("suez_tanker_share", 0.0)) * 100.0, 1),
         "stranded_mbd": round(float(summary.get("stranded_barrels", 0.0)) / 7.0 / 1e6, 2),
