@@ -180,6 +180,15 @@ html, body {
 .pop-row  { display:flex; justify-content:space-between; align-items:center; margin:5px 0; font-size:11px; }
 .pop-label { color:#64748b; }
 .pop-val  { color:#f1f5f9; font-weight:700; }
+/* A gate is the one place a measured count sits beside the model's answer. */
+.pop-compare { display:flex; gap:8px; margin:8px 0; }
+.pop-compare > div {
+  flex:1; background:rgba(56,189,248,.06); border:1px solid rgba(56,189,248,.14);
+  border-radius:8px; padding:6px 8px;
+}
+.pop-compare .pop-label { display:block; font-size:8px; text-transform:uppercase; letter-spacing:.06em; }
+.pop-compare .pop-val { display:block; font-size:14px; line-height:1.25; }
+.pop-sub { font-size:8px; line-height:1.4; color:#64748b; margin-top:2px; }
 .pop-badge {
   display:inline-block; font-size:9px; font-weight:800; letter-spacing:.06em;
   padding:2px 9px; border-radius:20px; margin-bottom:9px;
@@ -482,16 +491,10 @@ html, body {
 <!-- Right panel -->
 <div class="bv-panel" id="bv-right">
   <button class="bv-sheet-x" onclick="bvMobilePanel('none')" aria-label="Close metrics">✕</button>
-  <h2 id="bv-kpi-title">📊&nbsp; Model</h2>
+  <h2 id="bv-kpi-title">📊&nbsp; Weekly flow model</h2>
   <div id="bv-kpis"></div>
-  <!-- Both states run the flow model — only the chokepoints are measured — so the
-       toggle says which input it solves on, not whether a model is involved. -->
-  <div class="bv-toggle" id="bv-src">
-    <button id="bv-src-hist" onclick="bvSource('hist')"
-            title="Measured chokepoint throughput for a past week, solved at the Comtrade demand baseline">History</button>
-    <button id="bv-src-scen" class="active" onclick="bvSource('model')"
-            title="Your current presets or custom disruption, solved once on annual Comtrade demand">Model</button>
-  </div>
+  <!-- Presets always show the weekly replay; Custom is the one static solve. The note
+       names the input rather than offering a second view of the same numbers. -->
   <div id="bv-src-note" class="kpi-src-note"></div>
   <div id="bv-brent"></div>
 </div>
@@ -1021,12 +1024,12 @@ function bvRenderKPIs() {
   // names the week instead of calling a solved past week "live".
   var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
   bvSetEl('bv-kpi-title',
-    (f && f.label) ? '📊&nbsp; History · ' + f.label
-                   : (UI_MODE === 'custom' ? '📊&nbsp; Custom' : '📊&nbsp; Model'));
+    (f && f.label) ? '📊&nbsp; Weekly model · ' + f.label
+                   : (UI_MODE === 'custom' ? '📊&nbsp; Custom' : '📊&nbsp; Weekly model'));
   bvSetEl('bv-kpis',
-    '<div class="kpi"><div class="kpi-label">Chokepoint Crossings</div>' +
+    '<div class="kpi"><div class="kpi-label">Modeled Crossings</div>' +
     '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
-    '<div class="kpi-sub">tanker transits / week</div></div>' +
+    '<div class="kpi-sub">crude-equivalent transits / week</div></div>' +
 
     '<div class="kpi"><div class="kpi-label">Rerouted Flow</div>' +
     '<div class="kpi-value">' + K.rerouted_mbw + '</div>' +
@@ -1048,19 +1051,15 @@ function bvRenderKPIs() {
 }
 
 // ── Where the panel's numbers come from ──────────────────────────────────────
-// Neither state is "raw data": only the chokepoints have measured throughput, so every
-// edge without a counter is the flow model's answer. What the toggle picks is the input —
-// a past week's measured chokepoints, or the current presets and throttles.
+// Only the chokepoints have measured throughput; every other edge is the flow model's
+// answer. The note names the input the numbers came from instead of offering a toggle.
 function bvSyncSource() {
-  var h = document.getElementById('bv-src-hist'), s = document.getElementById('bv-src-scen');
-  if (h) h.className = bvRp.on ? 'active' : '';
-  if (s) s.className = bvRp.on ? '' : 'active';
   var note = document.getElementById('bv-src-note');
   if (note) note.textContent = bvRp.on
-    ? 'Measured chokepoint throughput · demand at the Comtrade baseline'
+    ? 'Measured gate throughput · lanes modeled · annual Comtrade demand'
     : (UI_MODE === 'custom'
         ? 'Custom disruption · one static solve on annual Comtrade demand'
-        : 'Current presets & throttles · one static solve on annual Comtrade demand');
+        : 'Weekly replay unavailable · showing the live solve');
   bvSyncMode();
 }
 
@@ -1088,19 +1087,6 @@ function bvSyncMode() {
       player.style.display = 'block';
     }
   }
-}
-
-// History opens on the newest measured week, so crossing over changes one week, not seven
-// years. From there the scrubber is the control: every frame it lands on is a measured week.
-function bvSource(mode) {
-  if (mode === 'model') {
-    if (bvRp.on) bvReplayLive();
-    return;
-  }
-  var m = REPLAY && REPLAY[bvRp.mode];
-  if (!m || !m.labels || !m.labels.length) return;
-  bvReplayPause();
-  bvReplayApply(bvRp.on ? bvRp.i : m.labels.length - 1);
 }
 
 // ── Brent ────────────────────────────────────────────────────────────────────
@@ -1245,6 +1231,7 @@ function bvShowEdgePopup(obj, px, py) {
   var onFrame  = !!(rpFrame && typeof obj.u === 'number' && typeof obj.t === 'number');
   var utilPct  = onFrame ? obj.u / 100 : obj.util_pct;
   var transNow = onFrame ? obj.t / 10 : obj.transits;
+  var actualNow = onFrame && typeof obj.a === 'number' ? obj.a / 10 : null;
   var ratio    = (obj.ref > 0 && typeof transNow === 'number') ? transNow / obj.ref : null;
   var uc = utilPct > 95 ? '#ef4444' : utilPct > 70 ? '#f97316' :
            utilPct > 40 ? '#facc15' : '#38bdf8';
@@ -1268,7 +1255,15 @@ function bvShowEdgePopup(obj, px, py) {
     '<span class="pop-badge ' + bc + '">' + String(obj.edge_type || 'edge').toUpperCase() + '</span>' +
     (obj.passage ? ' <span class="pop-badge pb-lane" style="background:rgba(167,139,250,.15);color:#a78bfa;border-color:rgba(167,139,250,.3)">' + obj.passage + '</span>' : '') +
     '<div class="pop-row"><span class="pop-label">Utilization</span><span class="pop-val" style="color:' + uc + '">' + utilTxt + '</span></div>' +
-    '<div class="pop-row"><span class="pop-label">Transits / wk</span><span class="pop-val">' + transTxt + '</span></div>' +
+    (actualNow !== null
+      ? '<div class="pop-compare">' +
+          '<div><span class="pop-label">Actual</span><span class="pop-val">' + actualNow.toFixed(1) + '</span>' +
+            '<div class="pop-sub">all tankers / wk</div></div>' +
+          '<div><span class="pop-label">Modeled</span><span class="pop-val">' + transTxt + '</span>' +
+            '<div class="pop-sub">crude-equivalent / wk</div></div>' +
+        '</div>' +
+        '<div class="pop-sub" style="margin:-3px 0 7px">Different counting bases — compare direction, not the gap.</div>'
+      : '<div class="pop-row"><span class="pop-label">Transits / wk</span><span class="pop-val">' + transTxt + '</span></div>') +
     (ratio !== null
       ? '<div class="pop-row"><span class="pop-label">vs own 2019–23 mean</span>' +
         '<span class="pop-val" style="color:' + ratioColor + '">' + ratio.toFixed(2) + '×</span></div>'
@@ -1567,7 +1562,10 @@ function bvFrameFor(mode, i) {
   var f = REPLAY && REPLAY[mode];
   if (!f || !f.labels || !f.labels.length) return null;
   var j = Math.max(0, Math.min(i, f.labels.length - 1));
-  return { label: f.labels[j], u: f.u[j] || [], t: f.t[j] || [], kpi: f.kpis[j] || [] };
+  return {
+    label: f.labels[j], u: f.u[j] || [], t: f.t[j] || [],
+    a: (f.a && f.a[j]) || [], kpi: f.kpis[j] || []
+  };
 }
 
 // Exactly the cut-offs util_to_color bands on in app/dashboard.py, in percent.
@@ -1698,6 +1696,7 @@ function bvReplayApply(i) {
     var ri = typeof PATHS[r].ri === 'number' ? PATHS[r].ri : r;
     PATHS[r].u = f.u[ri];
     PATHS[r].t = f.t[ri];
+    PATHS[r].a = f.a && typeof f.a[ri] === 'number' ? f.a[ri] : null;
   }
 
   var scrub = document.getElementById('bv-scrub');
@@ -1759,7 +1758,7 @@ function bvReplayMode(mode, idx) {
 function bvReplayLive() {
   bvReplayPause();
   bvRp.on = false;
-  for (var r = 0; r < PATHS.length; r++) { PATHS[r].u = null; PATHS[r].t = null; }
+  for (var r = 0; r < PATHS.length; r++) { PATHS[r].u = null; PATHS[r].t = null; PATHS[r].a = null; }
   var panel = document.getElementById('bv-player');
   if (panel) panel.classList.remove('replaying');
   bvSetEl('bv-replay-date', 'now');

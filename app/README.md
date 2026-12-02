@@ -6,11 +6,11 @@ The panels read saved model artifacts, so a missing file hides that panel instea
 
 | Panel | File |
 | --- | --- |
-| Live metrics, map colours | flow solver, run live for the selected throttles |
+| Live metrics, map colours | weekly replay in Presets; one static flow solve in Custom |
 | Brent card | `data/processed/brent_weekly_series.csv` (observed EIA weeks only; the price model's predictions are no longer shown) |
 | GNN toggle | `data/processed/gnn_edge_predictions.parquet` (from `scripts/gnn/evaluate_gnn.py`) |
 | Custom disruption | the flow solver, run live on the map's own per-chokepoint throttles (all ten gates, Magellan included); the weekly player is hidden because custom has no weekly frames |
-| Weekly / monthly replay | `data/processed/weekly_replay.parquet` + `weekly_replay_kpis.csv` (from `scripts/flow_model/build_weekly_replay.py`) |
+| Weekly / monthly replay | `data/processed/weekly_replay.parquet` + `weekly_replay_kpis.csv` (from `scripts/flow_model/build_weekly_replay.py`); chokepoint popups pair modeled transits with measured gate counts from `chokepoint_weekly_attributes.parquet` |
 
 When the GNN file is absent, or the current input has no precomputed prediction, the dashboard disables the GNN control and keeps showing the flow model.
 

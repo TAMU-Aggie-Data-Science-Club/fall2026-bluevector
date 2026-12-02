@@ -393,9 +393,13 @@ def _frame_at_or_before(labels: list[str], date: str) -> int | None:
 
 
 def replay_frames_stamp() -> str:
-    """Identity of the two replay files on disk, so a refreshed export invalidates."""
+    """Identity of the replay and measured-gate files, so a refreshed export invalidates."""
     stamp = []
-    for name in ("weekly_replay.parquet", "weekly_replay_kpis.csv"):
+    for name in (
+        "weekly_replay.parquet",
+        "weekly_replay_kpis.csv",
+        "chokepoint_weekly_attributes.parquet",
+    ):
         try:
             info = (PROCESSED_DIR / name).stat()
             stamp.append(f"{info.st_mtime_ns}:{info.st_size}")
@@ -406,16 +410,52 @@ def replay_frames_stamp() -> str:
 
 @st.cache_data(show_spinner=False)
 def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
-    """``{weekly|monthly: {labels, kpis, u, t}}`` for one row order.
+    """``{weekly|monthly: {labels, kpis, u, t, a}}`` for one row order.
 
     The frames depend only on the files on disk and on which rows the map draws, never
     on the scenario, so a sidebar or throttle rerun must not re-pivot them. ``_stamp``
-    is the cache key that follows a new export, not an input.
+    is the cache key that follows a new export, not an input. ``a`` is the measured
+    PortWatch gate count in tenths, aligned to the same rows as ``t``; lanes have null
+    because only the measured gates have an observation.
     """
     loaded = load_weekly_replay()
     if not loaded:
         return {}
     flows, kpi_df = loaded
+
+    # Measured gate counts, independent of the replay export. A missing or broken file
+    # must not cost the map its modeled frames, so every failure degrades to null actuals.
+    attrs = None
+    attrs_path = PROCESSED_DIR / "chokepoint_weekly_attributes.parquet"
+    if attrs_path.exists():
+        try:
+            attrs = pd.read_parquet(
+                attrs_path, columns=["edge_id", "week_ending", "weekly_tanker_transits"]
+            )
+            attrs["edge_id"] = attrs["edge_id"].astype(str)
+            attrs["week_ending"] = pd.to_datetime(attrs["week_ending"], errors="coerce")
+            attrs["weekly_tanker_transits"] = pd.to_numeric(
+                attrs["weekly_tanker_transits"], errors="coerce"
+            )
+            attrs = attrs.dropna(subset=["edge_id", "week_ending", "weekly_tanker_transits"])
+        except Exception:
+            attrs = None
+
+    def actual_matrix(granularity: str):
+        """Measured counts by frame period and edge, or None when unavailable."""
+        if attrs is None or attrs.empty:
+            return None
+        if granularity == "monthly":
+            grouped = attrs.assign(
+                period=attrs["week_ending"].dt.to_period("M").dt.to_timestamp()
+            ).groupby(["period", "edge_id"])["weekly_tanker_transits"].mean()
+        else:
+            grouped = attrs.groupby(["week_ending", "edge_id"])[
+                "weekly_tanker_transits"
+            ].sum()
+        return grouped.unstack("edge_id").reindex(columns=list(order))
+
+    matrices = {g: actual_matrix(g) for g in ("weekly", "monthly")}
     payload: dict = {}
     for granularity in ("weekly", "monthly"):
         frame_flows = flows[flows["granularity"] == granularity]
@@ -428,7 +468,8 @@ def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
         trans = frame_flows.pivot(
             index="frame_id", columns="edge_id", values="tanker_transits"
         ).reindex(columns=list(order))
-        utils, transits, kpis, labels = [], [], [], []
+        utils, transits, actuals, kpis, labels = [], [], [], [], []
+        matrix = matrices.get(granularity)
         for krow in frame_kpis.itertuples():
             if krow.frame_id not in util.index:
                 continue
@@ -440,25 +481,40 @@ def _replay_frames(order: tuple[str, ...], _stamp: str) -> dict:
                 int(round(min(max(_num(v), 0.0), 1.0e4) * 10))
                 for v in trans.loc[krow.frame_id].to_numpy()
             ])
+            actual_row: list[int | None] = [None] * len(order)
+            if matrix is not None:
+                try:
+                    measured = matrix.loc[pd.Timestamp(str(krow.period))]
+                except KeyError:
+                    measured = None
+                if measured is not None:
+                    actual_row = [
+                        None if pd.isna(v) else int(round(min(max(float(v), 0.0), 1.0e4) * 10))
+                        for v in measured.to_numpy()
+                    ]
+            actuals.append(actual_row)
             labels.append(str(krow.period))
             kpis.append([
                 int(krow.cp_transits), float(krow.rerouted_mbw), float(krow.extra_days),
                 float(krow.suez_share_pct), float(krow.barrel_miles_pct),
             ])
-        payload[granularity] = {"labels": labels, "kpis": kpis, "u": utils, "t": transits}
+        payload[granularity] = {
+            "labels": labels, "kpis": kpis, "u": utils, "t": transits, "a": actuals,
+        }
     return payload
 
 
 def build_replay_payload(path_rows: list[dict], loaded) -> dict:
     """Per-frame payload for the globe's player and its colour scale.
 
-    ``u`` and ``t`` are one integer per drawn row per frame — utilisation in hundredths
-    of a percent, weekly transits in tenths — so the popup and the ramp read the same
-    frame the map is drawing. Rows, not edges: a lane split at the antimeridian draws
-    twice and both halves must carry the edge's value, and the map build re-sorts
-    ``PATHS``, so a value's position is the row's ``ri``, not its array index.
-    ``kpis`` is [crossings, rerouted mb/week, extra days, Suez share, barrel-mile
-    change]; ``anchors`` maps a preset to the frame at its own date.
+    ``u``, ``t`` and ``a`` are one value per drawn row per frame — utilisation in
+    hundredths of a percent, modeled and measured transits in tenths — so the popup
+    and the ramp read the same frame the map is drawing. ``a`` is null for lanes and
+    for a frame with no measured gate observation. Rows, not edges: a lane split at
+    the antimeridian draws twice and both halves must carry the edge's value, and the
+    map build re-sorts ``PATHS``, so a value's position is the row's ``ri``, not its
+    array index. ``kpis`` is [crossings, rerouted mb/week, extra days, Suez share,
+    barrel-mile change]; ``anchors`` maps a preset to the frame at its own date.
     """
     if not loaded or not path_rows:
         return {}
