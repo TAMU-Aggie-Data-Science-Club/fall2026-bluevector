@@ -1072,6 +1072,10 @@ function bvSyncMode() {
   if (c) c.className = UI_MODE === 'custom' ? 'active' : '';
   var panel = document.getElementById('bv-custom');
   if (panel) panel.style.display = UI_MODE === 'custom' ? 'block' : 'none';
+  // The fixed map key duplicates the panel's Congestion Scale. In Custom the
+  // taller panel reaches it on short desktop windows, so keep only the panel's key.
+  var legend = document.getElementById('bv-legend');
+  if (legend) legend.style.display = UI_MODE === 'custom' ? 'none' : '';
   // A custom solve has no weekly frames, so the measured player would be showing a
   // different input. Hide it while Custom is active and show it again for Presets.
   var player = document.getElementById('bv-player');
