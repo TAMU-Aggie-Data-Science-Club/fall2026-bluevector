@@ -1023,9 +1023,10 @@ function bvRenderKPIs() {
   // The four numbers belong to a frame while the player is drawing one, so the heading
   // names the week instead of calling a solved past week "live".
   var f = bvRp.on ? bvFrameFor(bvRp.mode, bvRp.i) : null;
+  var modelLabel = bvRp.mode === 'monthly' ? 'Monthly model' : 'Weekly model';
   bvSetEl('bv-kpi-title',
-    (f && f.label) ? '📊&nbsp; Weekly model · ' + f.label
-                   : (UI_MODE === 'custom' ? '📊&nbsp; Custom' : '📊&nbsp; Weekly model'));
+    (f && f.label) ? '📊&nbsp; ' + modelLabel + ' · ' + f.label
+                   : (UI_MODE === 'custom' ? '📊&nbsp; Custom' : '📊&nbsp; ' + modelLabel));
   bvSetEl('bv-kpis',
     '<div class="kpi"><div class="kpi-label">Modeled Crossings</div>' +
     '<div class="kpi-value">' + K.cp_transits.toLocaleString() + '</div>' +
